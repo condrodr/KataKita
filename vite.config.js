@@ -7,7 +7,8 @@ export default defineConfig(({ mode, command }) => ({
   envPrefix: 'KATAKITA_PUBLIC_',
   define: {
     'import.meta.env.KATAKITA': JSON.stringify(resolveEnvironment(
-      loadEnv(mode, process.cwd(), ['VITE_', 'DEV_SUPABASE_']),
+      loadEnv(command === 'build' && process.env.VERCEL_ENV ? mode : 'development',
+        process.cwd(), ['VITE_', 'DEV_SUPABASE_']),
       command === 'build' ? process.env.VERCEL_ENV : 'development'
     )),
   },
