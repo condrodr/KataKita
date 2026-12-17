@@ -1,5 +1,14 @@
 # KataKita
 
+## Lingkungan kerja
+
+- Gunakan branch `development` untuk perubahan dan Vercel Preview. Branch `main` terhubung ke produksi. Jangan promosikan build Preview langsung karena Vite menyimpan konfigurasi saat build.
+- Salin `.env.example` ke `.env.development.local` jika belum ada. Gunakan `DEV_SUPABASE_URL` dan `DEV_SUPABASE_PUBLISHABLE_KEY` dari proyek Dev untuk lokal serta Vercel Preview dan Development. Restart Vite atau buat deployment Preview baru setelah mengganti nilai.
+- Tanpa kedua nilai Dev, aplikasi menggunakan katalog bawaan tanpa login server. Build lokal biasa juga memakai konfigurasi Dev. Hindari menyimpan kunci rahasia di frontend.
+- Hanya build dengan `VERCEL_ENV=production` memakai `VITE_SUPABASE_URL` dan `VITE_SUPABASE_ANON_KEY` atau `VITE_SUPABASE_PUBLISHABLE_KEY` milik produksi. Pertahankan pengaturan Vercel untuk mengekspos system environment variables.
+- Untuk database Dev kosong, jalankan `supabase/schema.sql`, `supabase/seed-levels.sql` dan [migrasi pembelajaran](supabase/LEARNING.md) berurutan. Push Git tidak menjalankan SQL. Gunakan akun uji terpisah.
+- Uji pemisahan dengan `node scripts/test-environment.mjs` dan `npm run build`.
+
 Prototipe aplikasi pembelajaran kosakata bahasa Inggris berbasis React + Vite.
 
 Versi ini memakai alur level CEFR A1–C2 lalu tema di dalam setiap level. Data awal berisi 8 tema dan 160 kosakata, contoh kalimat dengan arti per kata, definisi bahasa Inggris dengan arti Indonesia yang dapat dibuka, suara browser, navigator materi 1–20, progres akun, serta empat mode latihan gratis: pilihan ganda, susun huruf, listening gambar, dan susun kalimat dengan drag-and-drop/tap.

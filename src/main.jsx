@@ -205,6 +205,12 @@ function App() {
       <div className="side-note"><span>💡</span><p><strong>Belajar sedikit,<br/>setiap hari.</strong></p></div>
     </aside>
     <main className="main">
+      {import.meta.env.KATAKITA.stage !== 'production' && (
+        <div role="status" style={{background:'#fff2dc',color:'#783709',padding:'8px 14px',borderRadius:12,fontSize:13}}>
+          <strong>{import.meta.env.KATAKITA.stage === 'preview' ? 'Preview' : 'Development'}</strong>
+          {import.meta.env.KATAKITA.url ? ' · Supabase Dev' : ' · Data lokal · Supabase Dev belum terhubung'}
+        </div>
+      )}
       {page === 'home' && <Home stats={stats} progress={effectiveProgress} onOpenLevel={openLevel} onNavigate={navigate} user={user} onAuth={()=>setAuthOpen(true)} />}
       {page === 'levels' && <Levels onOpen={openTheme} user={user} />}
       {page === 'level' && <LevelThemes level={selectedLevel} progress={effectiveProgress} onOpen={openTheme} onPractice={openPractice} user={user} onBack={()=>navigate('levels')} />}

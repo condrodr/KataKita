@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { PGlite } from '../node_modules/.db-test/node_modules/@electric-sql/pglite/dist/index.js';
+
+const db = new PGlite();
+const sql = path => db.exec(readFileSync(new URL('../supabase/'+path,import.meta.url),'utf8'));
+const user = '00000000-0000-4000-8000-000000000001';
+const other = '00000000-0000-4000-8000-000000000002';
+const row = async query => (await db.query(query)).rows[0];
+const count = async table => (await row('select count(*) as n from '+table)).n;
+try {
+  await db.exec(`create role anon; create role authenticated; create schema auth;
+    create table auth.users(id uuid primary key);
+    insert into auth.users values ('${user}'),('${other}');
+    create function auth.uid() returns uuid language sql as $$
+      select current_setting('app.uid',true)::uuid $$;
+    grant usage on schema auth to anon,authenticated;`);
+  await sql('schema.sql');
+  await sql('seed-levels.sql');
+  await db.exec(`insert into themes(id,level_id,title) values ('greet','A1','Greetings');
+    insert into vocabulary(id,theme_id,english,indonesian,definition,definition_id,example,translation)
+    values ('friend','greet','friend','teman','A person you like','Teman','My friend','Temanku');`);
+  await sql('migrations/20261217000100_learning.sql');
+  assert.equal(await count('vocabulary'),1);
+  await db.exec(`insert into chapters values ('c','A0','Halo','Berkenalan',1,false);
+    insert into units values ('u','c','Teman',1,true);
+    insert into lessons values ('l','u','Menyapa','Memperkenalkan teman',1,80,true);
+    insert into grammar_topics(id,level_id,title,pattern,explanation,published)
+      values ('g','A0','To be','She is','Gunakan is untuk she.',true);
+    insert into activities(id,lesson_id,position,kind,title) values ('a','l',1,'quiz','Latihan');
+    insert into questions(id,activity_id,position,kind,prompt,grammar_id,vocabulary_id)
+      values ('q','a',1,'blank','She ... my friend.','g',null),
+             ('v','a',2,'letters','Teman',null,'friend');
+    insert into katakita_private.answer_keys values ('q',array['is'],'She memakai is.'),
+      ('v',array['friend'],'Friend berarti teman.');
+    set role anon;`);
+  assert.equal(await count('questions'),0);
+  await assert.rejects(count('katakita_private.answer_keys'), /permission denied/);
+  await db.exec(`reset role; update chapters set published=true; set role anon;`);
+  assert.equal(await count('questions'),2);
+  const submit = (id,answers) => row(`select * from submit_lesson('l','${id}','${JSON.stringify(answers)}')`);
+  await assert.rejects(submit(user,{}), /permission denied/);
+  await db.exec(`set role authenticated; set app.uid='${user}';
+    insert into lesson_bookmarks(activity_id) values ('a');`);
+  await assert.rejects(db.exec('delete from lesson_attempts'), /permission denied/);
+  await assert.rejects(count('katakita_private.answer_keys'), /permission denied/);
+  await assert.rejects(submit(user,{q:'is'}), /complete set/);
+  assert.equal(await count('lesson_attempts'),0);
+  assert.equal((await submit(user,{q:'am',v:'friend'})).passed,false);
+  assert.equal((await submit(user,{q:'is',v:'friend'})).passed,false);
+  assert.equal(await count('question_results'),2);
+  assert.equal((await submit(other,{q:' IS ',v:'friend'})).passed,true);
+  assert.equal((await row('select * from lesson_progress')).best_percent,100);
+  assert.equal(await count('skill_progress'),2);
+  await db.exec(`set app.uid='${other}'`);
+  for (const t of ['lesson_attempts','question_results','lesson_progress','skill_progress','lesson_bookmarks'])
+    assert.equal(await count(t),0,t);
+  console.log('PASS: migration, visibility, grading, retries, progress, isolation');
+} catch(e) { console.error(e.message,e.where,e.position); process.exitCode=1; }
+finally { await db.close(); }
