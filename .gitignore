@@ -6,3 +6,5 @@ dist/
 *.local
 
 .vercel
+supabase/.temp/
+supabase/.branches/
