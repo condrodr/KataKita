@@ -1,6 +1,8 @@
 import { createClient } from '@supabase/supabase-js';
 
 const { url, key } = import.meta.env.KATAKITA;
+// Read only the callback type before Supabase consumes the URL fragment.
+export const recoveryCallback = new URLSearchParams(location.hash.slice(1)).get('type') === 'recovery';
 export const supabase = url && key ? createClient(url, key) : null;
 
 export async function fetchVocabulary() {

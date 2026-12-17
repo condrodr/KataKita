@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { themes as localThemes } from './data/vocabulary';
 import { levels, totalTarget } from './data/levels';
 import { themeCatalog } from './data/catalog';
-import { supabase, fetchVocabulary, getCurrentUser, signIn, signOut, signUp, saveVocabulary, removeVocabulary, searchWikimediaImages } from './services/supabase';
+import { recoveryCallback, supabase, fetchVocabulary, getCurrentUser, signIn, signOut, signUp, saveVocabulary, removeVocabulary, searchWikimediaImages } from './services/supabase';
 import './styles.css';
 import { Landing, Site, Dictionary, routes, titles } from './Explore';
 import './explore.css';
@@ -82,6 +82,7 @@ function App() {
     setAccount(account);
   }
   const [checking,setChecking]=useState(true);
+  const [recover,setRecover]=useState(recoveryCallback);
   useEffect(() => {
 
     fetchVocabulary().then(rows => {
@@ -97,7 +98,8 @@ function App() {
   useEffect(()=>{
     let alive=true;
     const listener=supabase?.auth.onAuthStateChange(event=>{
-      if(event==='SIGNED_OUT') setUser(null);
+      if(event==='SIGNED_OUT') {setUser(null);setRecover(false);}
+      if(event==='PASSWORD_RECOVERY') setRecover(true);
     });
     getCurrentUser().then(account=>{if(alive)setUser(account)}).catch(()=>{}).finally(()=>{if(alive)setChecking(false)});
     return ()=>{alive=false;listener?.data.subscription.unsubscribe()};
@@ -247,6 +249,8 @@ function App() {
   const publicPage=['landing','beginner','catalog','dictionary','exercises','about'].includes(page);
   const stage=import.meta.env.KATAKITA.stage;
   const banner=stage!=='production' && <div role="status" className="stage">{stage==='preview'?'Preview':'Development'} · {import.meta.env.KATAKITA.url?'Supabase Dev':'Data lokal'}</div>;
+  if(recover && checking) return <p className="page" role="status">Memeriksa tautan…</p>;
+  if(recover && user) return <PasswordHelp account={user} close={()=>setRecover(false)}/>;
   if(page==='admin'){
     const back=()=>navigate('home');
     const logout=async()=>{await signOut();setUser(null);back()};
@@ -451,10 +455,53 @@ function Learn({theme,index,progress,onBack,onSpeak,onNext,onSelect}) {
   return <div className="lesson-layout fade-in"><div className="lesson-page"><div className="lesson-top"><button className="icon-button" onClick={onBack}><Icon name="back"/></button><div><small>{theme.title}</small><div className="step-bar"><i style={{width:`${((index+1)/theme.words.length)*100}%`,background:theme.accent}}/></div></div><span>{index+1}/{theme.words.length}</span></div><div className="flashcard"><span className="learned-badge">{learned ? '✓ SUDAH DIPELAJARI' : 'KATA BARU'}</span><div className="word-art" style={{background:theme.color}}>{word.image_url?<img src={word.image_url} alt={word.image_alt||word.en} loading="lazy"/>:word.emoji}</div>{word.image_page_url&&<a className="image-credit" href={word.image_page_url} target="_blank" rel="noreferrer">Gambar: {word.image_author||word.image_provider||'Wikimedia Commons'}{word.image_license?` · ${word.image_license}`:''}</a>}<button className="sound-button" onClick={()=>onSpeak(word.en)} style={{color:theme.accent}}><Icon name="volume"/> Dengarkan</button><h1>{word.en}</h1><h2>{word.idn}</h2><button className="definition-toggle" onClick={()=>setShowDefinition(v=>!v)}>{showDefinition?'Sembunyikan arti definisi':'Lihat definisi bahasa Indonesia'} <span>{showDefinition?'⌃':'⌄'}</span></button>{showDefinition&&<div className="definition-box"><b>Definition</b><p>{word.definition}</p><hr/><b>Arti Indonesia</b><p>{word.definitionId}</p></div>}<div className="example"><small>CONTOH KALIMAT</small><p>“{word.example}”</p><div className="full-meaning"><b>Arti keseluruhan</b><span>{word.translation}</span></div><div className="word-breakdown">{word.breakdown.map(([en,idn],i)=><span key={i}><b>{en}</b><em>{idn}</em></span>)}</div></div></div><button className="primary next" onClick={onNext}>{index === theme.words.length-1 ? 'Selesaikan materi' : 'Kata berikutnya'} <Icon name="arrow" size={19}/></button></div><aside className="word-index-panel"><span className="eyebrow">DAFTAR KATA</span><h3>Progres materi</h3><p>Pilih nomor untuk mengulang kata.</p><div className="word-number-grid">{theme.words.map((item,i)=><button key={item.id} className={`${i===index?'current':''} ${done.includes(item.id)?'done':''}`} onClick={()=>onSelect(i)} aria-label={`Kata ${i+1}: ${item.en}`}>{done.includes(item.id)?'✓':i+1}</button>)}</div><small>{done.length} dari {theme.words.length} sudah dipelajari</small></aside></div>;
 }
 
+function PasswordHelp({account,initialEmail='',close}) {
+  const [busy,setBusy]=useState(false);
+  const [done,setDone]=useState(false);
+  const [error,setError]=useState('');
+  async function submit(event){
+    event.preventDefault();
+    const form=event.currentTarget;
+    const values=new FormData(form);
+    setError('');
+    if(account && values.get('password')!==values.get('repeat')){
+      setError('Kedua kata sandi harus sama.');return;
+    }
+    setBusy(true);
+    try {
+      if(!supabase) throw Error('Supabase belum terhubung.');
+      const redirectTo=location.origin+(location.pathname==='/admin'?'/admin':'/');
+      const result=account
+        ? await supabase.auth.updateUser({password:values.get('password')})
+        : await supabase.auth.resetPasswordForEmail(values.get('email').trim(),{redirectTo});
+      if(result.error) throw result.error;
+      form.reset();setDone(true);
+    } catch(e) {
+      setError(e.status===429?'Terlalu banyak permintaan. Tunggu beberapa saat sebelum mencoba lagi.':e.message);
+    } finally {setBusy(false);}
+  }
+  return <div className="modal-backdrop">
+    <section className="modal-card fade-in" role="dialog" aria-modal="true" aria-labelledby="recovery-title">
+      <img src="/kiki-face.webp" alt="" width="64" height="64"/>
+      <h2 id="recovery-title">{account?(done?'Kata sandi tersimpan':'Buat kata sandi baru'):(done?'Periksa email':'Lupa kata sandi?')}</h2>
+      <p>{account?account.email:done?'Jika email terdaftar, tautan pemulihan akan dikirim. Periksa juga folder spam.':'Masukkan email akun Kilinggo untuk menerima tautan pemulihan.'}</p>
+      {!done && <form onSubmit={submit}>
+        {account?<><label>Kata sandi baru (minimal 10 karakter)<input required type="password" name="password" minLength={10} autoComplete="new-password"/></label>
+          <label>Ulangi kata sandi<input required type="password" name="repeat" minLength={10} autoComplete="new-password"/></label></>
+          :<label>Email<input required type="email" name="email" defaultValue={initialEmail} autoComplete="email"/></label>}
+        {error && <div className="form-error" role="alert">{error}</div>}
+        <button disabled={busy} className="primary full">{busy?'Memproses…':account?'Simpan kata sandi':'Kirim tautan pemulihan'}</button>
+      </form>}
+      {(!account || done) && <button className="secondary full" disabled={busy} onClick={close}>{account?'Lanjutkan':'Kembali ke login'}</button>}
+    </section>
+  </div>;
+}
+
 function AuthModal({onClose,onSuccess}) {
   const [mode,setMode]=useState('login'); const [name,setName]=useState(''); const [email,setEmail]=useState(''); const [password,setPassword]=useState(''); const [error,setError]=useState(''); const [busy,setBusy]=useState(false); const [notice,setNotice]=useState('');
   const submit=async e=>{e.preventDefault();setBusy(true);setError('');setNotice('');try{const account=mode==='register'?await signUp(name.trim()||'Teman',email,password):await signIn(email,password);if(account?.pendingVerification)setNotice('Tautan verifikasi sudah dikirim. Periksa email, lalu masuk.');else onSuccess(account);}catch(err){setError(err.message||'Autentikasi gagal.');}finally{setBusy(false);}};
-  return <div className="modal-backdrop"><section className="modal-card fade-in"><button className="modal-close" onClick={onClose}>×</button><span className="modal-emoji">🌟</span><span className="eyebrow">{mode==='login'?'SELAMAT DATANG KEMBALI':'MULAI GRATIS'}</span><h2>{mode==='login'?'Masuk ke Kilinggo':'Buat akun belajar'}</h2><p>{mode==='login'?'Lanjutkan progres dan akses panel sesuai peran akun.':'Simpan progres belajar menggunakan akun Supabase.'}</p><div className="auth-tabs"><button className={mode==='login'?'active':''} onClick={()=>setMode('login')}>Masuk</button><button className={mode==='register'?'active':''} onClick={()=>setMode('register')}>Daftar</button></div><form onSubmit={submit}>{mode==='register'&&<label>Nama<input required value={name} onChange={e=>setName(e.target.value)}/></label>}<label>Email<input required type="email" value={email} onChange={e=>setEmail(e.target.value)}/></label><label>Kata sandi<input required minLength="6" type="password" value={password} onChange={e=>setPassword(e.target.value)}/></label>{error&&<div className="form-error">{error}</div>}{notice&&<div className="email-note">{notice}</div>}<button className="primary full" disabled={busy}>{busy?'Memproses...':mode==='login'?'Masuk':'Daftar gratis'}</button></form></section></div>;
+  if(mode==='forgot') return <PasswordHelp initialEmail={email} close={()=>setMode('login')}/>;
+  return <div className="modal-backdrop"><section className="modal-card fade-in"><button className="modal-close" onClick={onClose}>×</button><span className="modal-emoji">🌟</span><span className="eyebrow">{mode==='login'?'SELAMAT DATANG KEMBALI':'MULAI GRATIS'}</span><h2>{mode==='login'?'Masuk ke Kilinggo':'Buat akun belajar'}</h2><p>{mode==='login'?'Lanjutkan progres dan akses panel sesuai peran akun.':'Simpan progres belajar menggunakan akun Supabase.'}</p><div className="auth-tabs"><button className={mode==='login'?'active':''} onClick={()=>setMode('login')}>Masuk</button><button className={mode==='register'?'active':''} onClick={()=>setMode('register')}>Daftar</button></div><form onSubmit={submit}>{mode==='register'&&<label>Nama<input required value={name} onChange={e=>setName(e.target.value)}/></label>}<label>Email<input required type="email" value={email} onChange={e=>setEmail(e.target.value)}/></label><label>Kata sandi<input required minLength="6" type="password" value={password} onChange={e=>setPassword(e.target.value)}/></label>{mode==='login' && <button type="button" className="text-button" style={{alignSelf:"flex-end"}} onClick={()=>{setMode("forgot");setPassword("");setError("");setNotice("")}}>Lupa kata sandi?</button>}{error&&<div className="form-error">{error}</div>}{notice&&<div className="email-note">{notice}</div>}<button className="primary full" disabled={busy}>{busy?'Memproses...':mode==='login'?'Masuk':'Daftar gratis'}</button></form></section></div>;
 
 }
 function TypeButtons({onStart}) { return <div className="quiz-type-grid"><button onClick={()=>onStart('choice')}><span>🖼️</span><b>Pilihan Ganda</b><small>Pilih jawaban yang tepat</small></button><button onClick={()=>onStart('letters')}><span>🔤</span><b>Susun Huruf</b><small>Drag huruf ke jawaban</small></button><button onClick={()=>onStart('listening')}><span>🔊</span><b>Listening</b><small>Dengarkan lalu pilih gambar</small></button><button onClick={()=>onStart('sentence')}><span>🧩</span><b>Susun Kalimat</b><small>Latihan lanjutan gratis</small></button></div>; }
