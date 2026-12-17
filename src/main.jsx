@@ -200,11 +200,12 @@ function App() {
 
   return <div className="app-shell">
     <aside className="sidebar">
-      <Brand />
+      <Brand onHome={() => navigate("home")} />
       <Nav page={page} onNavigate={navigate} user={user} />
       <div className="side-note"><span>💡</span><p><strong>Belajar sedikit,<br/>setiap hari.</strong></p></div>
     </aside>
     <main className="main">
+      <div className="mobile-brand"><Brand onHome={() => navigate("home")} /></div>
       {import.meta.env.KATAKITA.stage !== 'production' && (
         <div role="status" style={{background:'#fff2dc',color:'#783709',padding:'8px 14px',borderRadius:12,fontSize:13}}>
           <strong>{import.meta.env.KATAKITA.stage === 'preview' ? 'Preview' : 'Development'}</strong>
@@ -232,25 +233,35 @@ function App() {
   </div>;
 }
 
-function Brand() { return <button className="brand brand-button" onClick={()=>{window.history.pushState({},'', '/'); window.location.reload();}} aria-label="Vocabulary — Kata Bahasa Inggris"><div className="brand-mark"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M7 5.5h12.5A5.5 5.5 0 0 1 25 11v15.5H12.5A5.5 5.5 0 0 0 7 32V5.5Z"/><path d="M7 5.5v20.2A5.3 5.3 0 0 1 12.3 21H25"/><path d="M13 11h7M13 15h7"/></svg></div><div><strong>Vocabulary</strong><small>Kata Bahasa Inggris</small></div></button>; }
+function Brand({ onHome }) {
+  return <button className="brand brand-button" onClick={onHome} aria-label="Beranda Kilinggo">
+    <img src="/kilinggo.webp" width="52" height="52" alt="" />
+    <strong>Kilinggo</strong>
+  </button>;
+}
 
 function Nav({ page, onNavigate, user }) {
   const items = [['home','home','Beranda'],['levels','grid','Tema'],['practice','check','Latihan'],['progress','chart','Progres'],['profile','user','Profil'],['about','info','Tentang'], ...(user?.access_level === 'admin' ? [['admin','grid','Admin']] : [])];
   return <div className="nav-list">{items.map(([id, icon, label]) => <button key={id} className={(page === id || (id === 'levels' && ['level','learn'].includes(page))) ? 'active' : ''} onClick={() => onNavigate(id)}><span className="nav-icon"><Icon name={icon}/>{id==='progress'&&!user&&<i>🔒</i>}</span><span>{label}</span></button>)}</div>;
 }
 
-function Header({ eyebrow, title, copy, user }) { return <header className="page-header"><div><span className="eyebrow">{eyebrow}</span><h1>{title}</h1><p>{copy}</p></div><div className="header-avatar">{user?.name?.[0]?.toUpperCase() || '?'}</div></header>; }
+function Header({ eyebrow, title, copy, user }) { return <header className="page-header"><div><span className="eyebrow">{eyebrow}</span><h1>{title}</h1><p>{copy}</p></div>{user?.name && <div className="header-avatar">{user.name[0]?.toUpperCase()}</div>}</header>; }
 
 function Home({ stats, onOpenLevel, onNavigate, user, onAuth }) {
   return <div className="page fade-in">
-    <Header eyebrow="KURIKULUM KOSAKATA A1–C2" title={user ? `Halo, ${user.name}! 👋` : 'Bahasa Inggris, selangkah demi selangkah'} copy="Pilih level, pelajari kosakata per tema, lalu uji kemampuanmu dengan latihan interaktif." user={user} />
-    {!user && <section className="intro-strip"><div><span>🌱</span><p><b>Semua materi dan metode latihan gratis</b><small>Belajar dapat langsung dimulai. Daftar atau masuk hanya jika ingin menyimpan progres dan nilai.</small></p></div><button className="primary" onClick={onAuth}>Daftar untuk simpan progres</button></section>}
-    <section className="hero-card cefr-hero">
-      <div className="hero-copy"><span className="pill-light">MULAI DARI DASAR</span><h2>A1 · Beginner</h2><p>Kosakata konkret untuk kehidupan sehari-hari.</p><div className="hero-progress"><div><span>Target kurikulum</span><b>600 entri</b></div><div className="bar"><i style={{width:'12%'}}/></div></div><button className="primary white" onClick={() => onOpenLevel(levels[0])}>Jelajahi level A1 <Icon name="arrow" size={18}/></button></div>
-      <div className="hero-art level-hero-art"><span>A1</span><i className="dot one"/><i className="dot two"/><i className="spark">✦</i></div>
+    <Header eyebrow="KILINGGO · DARI KATA, JADI BISA." title={user ? `Halo, ${user.name}! 👋` : 'Belajar Bahasa Inggris dari Nol'} copy="Pilih level, pelajari kosakata per tema, lalu uji kemampuanmu dengan latihan interaktif." user={user} />
+    <section className="hero-card kiki-hero">
+      <div className="hero-copy">
+        <span className="pill-light">A1 · PEMULA</span>
+        <h2>Hai, aku Kiki!</h2>
+        <p>Yuk, mulai dari kata-kata yang kamu pakai sehari-hari.</p>
+        <button className="primary white" onClick={() => onOpenLevel(levels[0])}>Jelajahi level A1 <Icon name="arrow" size={18}/></button>
+      </div>
+      <img src="/kiki-wave.webp" alt="Kiki melambaikan tangan sambil membawa buku" />
     </section>
-    {user&&<section className="stats-row"><Stat icon="🔥" value="3 hari" label="Runtun belajar" tone="orange"/><Stat icon="✓" value={`${stats.learned} kata`} label="Sudah dipelajari" tone="green"/><Stat icon="★" value="120 XP" label="Total poin" tone="purple"/></section>}
-    <section className="cefr-note"><span>📚</span><div><b>Disusun dengan referensi Cambridge English Vocabulary Profile</b><p>EVP membantu memeriksa makna kata dan frasa yang lazim diketahui pada setiap level CEFR A1–C2. Struktur dan target di aplikasi ini adalah rancangan kurikulum Vocabulary — Kata Bahasa Inggris, bukan silabus resmi Cambridge.</p></div></section>
+    {!user && <section className="intro-strip"><div><span>🌱</span><p><b>Semua materi dan metode latihan gratis</b><small>Belajar dapat langsung dimulai. Daftar atau masuk hanya jika ingin menyimpan progres dan nilai.</small></p></div><button className="primary" onClick={onAuth}>Daftar untuk simpan progres</button></section>}
+    {user && <section className="stats-row"><Stat icon="✓" value={stats.learned + " kata"} label="Sudah dipelajari" tone="green"/></section>}
+    <section className="cefr-note"><span>📚</span><div><b>Disusun dengan referensi Cambridge English Vocabulary Profile</b><p>EVP membantu memeriksa makna kata dan frasa yang lazim diketahui pada setiap level CEFR A1–C2. Struktur dan target di aplikasi ini adalah rancangan kurikulum Kilinggo, bukan silabus resmi Cambridge.</p></div></section>
     <section className="section-head"><div><span className="eyebrow">JALUR BELAJAR</span><h2>Pilih level bahasa Inggrismu</h2></div><button className="text-button" onClick={() => onNavigate('levels')}>Lihat kurikulum <Icon name="arrow" size={17}/></button></section>
     <div className="level-grid">{levels.map(level=><LevelCard key={level.id} level={level} onOpen={onOpenLevel}/>)}</div>
   </div>;
@@ -280,7 +291,7 @@ function PracticeHub({progress,onPractice,user}) { return <div className="page f
 
 function Progress({stats,progress,onOpen,user}) { return <div className="page fade-in"><Header eyebrow="PERJALANANMU" title={`Progres ${user.name}`} copy="Setiap kata baru adalah satu langkah maju." user={user}/><section className="progress-banner"><div className="ring" style={{'--pct': `${Math.round(stats.learned/stats.total*100)}%`}}><span>{Math.round(stats.learned/stats.total*100)}%</span></div><div><h2>Hebat, teruskan!</h2><p>Kamu sudah mempelajari <b>{stats.learned} dari {stats.total} kata</b>.</p></div></section><div className="progress-list">{themes.map(t=>{const n=progress.learned[t.id]?.length||0;return <button key={t.id} onClick={()=>onOpen(t)}><span className="list-emoji" style={{background:t.color}}>{t.emoji}</span><div><b>{t.title}</b><small>{n}/{t.words.length} kata · Nilai terbaik {progress.scores[t.id]||0}</small><div className="bar dark"><i style={{width:`${n/t.words.length*100}%`,background:t.accent}}/></div></div><Icon name="arrow"/></button>})}</div></div>; }
 
-function Profile({user,onAuth,onLogout,onAdmin}) { return <div className="page fade-in"><Header eyebrow="AKUN SAYA" title={user?'Profil Belajar':'Masuk ke Vocabulary'} copy={user?'Kelola identitas dan perjalanan belajarmu.':'Masuk untuk menyimpan progres dan nilai latihan.'} user={user}/><section className="profile-card"><div className="big-avatar">{user?.name?.[0]?.toUpperCase()||'?'}</div><h2>{user?.name||'Belum masuk'}</h2><p>{user?.email||'Mode pengunjung'}</p><div className="notice"><span>{user?'✅':'☁️'}</span><div><b>{user?'Progres belajar aktif':'Latihan mode pengunjung'}</b><p>{user?'Progres dan nilai latihan kini tersimpan di akunmu.':'Latihan tetap gratis tanpa login. Daftar hanya jika ingin menyimpan progres dan nilai.'}</p></div></div>{user?<>{user.access_level==='admin'&&<button className="primary full" onClick={onAdmin}>Kelola kosakata</button>}<button className="secondary full" onClick={onLogout}>Keluar dari akun</button></>:<button className="primary full" onClick={onAuth}>Masuk atau daftar</button>}</section></div>; }
+function Profile({user,onAuth,onLogout,onAdmin}) { return <div className="page fade-in"><Header eyebrow="AKUN SAYA" title={user?'Profil Belajar':'Masuk ke Kilinggo'} copy={user?'Kelola identitas dan perjalanan belajarmu.':'Masuk untuk menyimpan progres dan nilai latihan.'} user={user}/><section className="profile-card"><div className="big-avatar">{user?.name?.[0]?.toUpperCase()||'?'}</div><h2>{user?.name||'Belum masuk'}</h2><p>{user?.email||'Mode pengunjung'}</p><div className="notice"><span>{user?'✅':'☁️'}</span><div><b>{user?'Progres belajar aktif':'Latihan mode pengunjung'}</b><p>{user?'Progres dan nilai latihan kini tersimpan di akunmu.':'Latihan tetap gratis tanpa login. Daftar hanya jika ingin menyimpan progres dan nilai.'}</p></div></div>{user?<>{user.access_level==='admin'&&<button className="primary full" onClick={onAdmin}>Kelola kosakata</button>}<button className="secondary full" onClick={onLogout}>Keluar dari akun</button></>:<button className="primary full" onClick={onAuth}>Masuk atau daftar</button>}</section></div>; }
 
 function SearchableSelect({label,options,value,onChange,placeholder}) {
   const selected=options.find(option=>option.value===value);
@@ -325,11 +336,11 @@ function AdminVocabulary() {
 function About() {
   return <div className="page fade-in about-page">
     <style>{`.about-page{text-align:left}.about-poster{margin:0 0 28px;overflow:hidden;border:1px solid #eee3d8;border-radius:28px;background:#fff;box-shadow:0 20px 50px rgba(32,48,74,.10)}.about-poster img{display:block;width:100%;max-height:480px;aspect-ratio:16/9;object-fit:cover}.about-page .about-card{text-align:left}.about-page .about-icon{margin-left:0}.about-story-lead{font-size:1.12rem;line-height:1.8;color:#33425b}.about-values{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:28px 0}.about-values article{padding:20px;border:1px solid #eee5dc;border-radius:18px;background:#fffaf6}.about-values span{display:block;margin-bottom:9px;font-size:28px}.about-values b{display:block;margin-bottom:6px;color:#20304a}.about-values p{margin:0;font-size:.93rem;line-height:1.55;color:#68758a}@media(max-width:720px){.about-poster{border-radius:18px}.about-values{grid-template-columns:1fr}.about-story-lead{font-size:1rem}}`}</style>
-    <Header eyebrow="TENTANG VOCABULARY" title="Kosakata baru, langkah baru" copy="Sebuah ruang belajar kosakata bahasa Inggris yang sederhana, gratis, dan terus berkembang."/> <section className="about-card">
-      <div className="about-icon"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M7 5.5h12.5A5.5 5.5 0 0 1 25 11v15.5H12.5A5.5 5.5 0 0 0 7 32V5.5Z"/><path d="M7 5.5v20.2A5.3 5.3 0 0 1 12.3 21H25"/><path d="M13 11h7M13 15h7"/></svg></div>
+    <Header eyebrow="TENTANG KILINGGO" title="Dari Kata, Jadi Bisa." copy="Sebuah ruang belajar kosakata bahasa Inggris yang sederhana, gratis, dan terus berkembang."/> <section className="about-card">
+      <img src="/kilinggo.webp" width="84" height="84" alt="Kilinggo" className="about-logo" />
       <span className="eyebrow">ALASAN WEBSITE INI DIBUAT</span>
       <h2>Berawal dari keinginan membantu keluarga belajar</h2>
-      <p className="about-story-lead">Vocabulary — Kata Bahasa Inggris lahir dari sebuah kebutuhan yang dekat dan sederhana: membantu keponakan pembuat mengenal serta memahami kosakata baru dalam bahasa Inggris. Dari pengalaman belajar bersama itu muncul gagasan untuk menghadirkan media yang lebih menarik, terarah, dan mudah digunakan setiap hari.</p>
+      <p className="about-story-lead">Kilinggo lahir dari sebuah kebutuhan yang dekat dan sederhana: membantu keponakan pembuat mengenal serta memahami kosakata baru dalam bahasa Inggris. Dari pengalaman belajar bersama itu muncul gagasan untuk menghadirkan media yang lebih menarik, terarah, dan mudah digunakan setiap hari.</p>
       <p>Website ini tidak hanya menampilkan daftar kata. Setiap materi disusun berdasarkan tema dan dilengkapi arti, definisi, contoh kalimat yang sesuai konteks, pelafalan, gambar pendukung, serta latihan yang berkaitan langsung dengan materi. Dengan begitu, pengguna dapat memahami bagaimana sebuah kata digunakan, bukan sekadar menghafalnya.</p>
       <p>Seluruh materi dan latihan dapat diakses secara gratis tanpa login. Akun hanya diperlukan jika pengguna ingin menyimpan progres belajar dan nilai latihan. Kosakata, tema, contoh penggunaan, dan variasi latihan akan terus diperbarui agar website ini semakin lengkap dan tetap relevan bagi pembelajar.</p>
       <div className="about-values">
@@ -353,7 +364,7 @@ function Learn({theme,index,progress,onBack,onSpeak,onNext,onSelect}) {
 function AuthModal({onClose,onSuccess}) {
   const [mode,setMode]=useState('login'); const [name,setName]=useState(''); const [email,setEmail]=useState(''); const [password,setPassword]=useState(''); const [error,setError]=useState(''); const [busy,setBusy]=useState(false); const [notice,setNotice]=useState('');
   const submit=async e=>{e.preventDefault();setBusy(true);setError('');setNotice('');try{const account=mode==='register'?await signUp(name.trim()||'Teman',email,password):await signIn(email,password);if(account?.pendingVerification)setNotice('Tautan verifikasi sudah dikirim. Periksa email, lalu masuk.');else onSuccess(account);}catch(err){setError(err.message||'Autentikasi gagal.');}finally{setBusy(false);}};
-  return <div className="modal-backdrop"><section className="modal-card fade-in"><button className="modal-close" onClick={onClose}>×</button><span className="modal-emoji">🌟</span><span className="eyebrow">{mode==='login'?'SELAMAT DATANG KEMBALI':'MULAI GRATIS'}</span><h2>{mode==='login'?'Masuk ke Vocabulary':'Buat akun belajar'}</h2><p>{mode==='login'?'Lanjutkan progres dan akses panel sesuai peran akun.':'Simpan progres belajar menggunakan akun Supabase.'}</p><div className="auth-tabs"><button className={mode==='login'?'active':''} onClick={()=>setMode('login')}>Masuk</button><button className={mode==='register'?'active':''} onClick={()=>setMode('register')}>Daftar</button></div><form onSubmit={submit}>{mode==='register'&&<label>Nama<input required value={name} onChange={e=>setName(e.target.value)}/></label>}<label>Email<input required type="email" value={email} onChange={e=>setEmail(e.target.value)}/></label><label>Kata sandi<input required minLength="6" type="password" value={password} onChange={e=>setPassword(e.target.value)}/></label>{error&&<div className="form-error">{error}</div>}{notice&&<div className="email-note">{notice}</div>}<button className="primary full" disabled={busy}>{busy?'Memproses...':mode==='login'?'Masuk':'Daftar gratis'}</button></form></section></div>;
+  return <div className="modal-backdrop"><section className="modal-card fade-in"><button className="modal-close" onClick={onClose}>×</button><span className="modal-emoji">🌟</span><span className="eyebrow">{mode==='login'?'SELAMAT DATANG KEMBALI':'MULAI GRATIS'}</span><h2>{mode==='login'?'Masuk ke Kilinggo':'Buat akun belajar'}</h2><p>{mode==='login'?'Lanjutkan progres dan akses panel sesuai peran akun.':'Simpan progres belajar menggunakan akun Supabase.'}</p><div className="auth-tabs"><button className={mode==='login'?'active':''} onClick={()=>setMode('login')}>Masuk</button><button className={mode==='register'?'active':''} onClick={()=>setMode('register')}>Daftar</button></div><form onSubmit={submit}>{mode==='register'&&<label>Nama<input required value={name} onChange={e=>setName(e.target.value)}/></label>}<label>Email<input required type="email" value={email} onChange={e=>setEmail(e.target.value)}/></label><label>Kata sandi<input required minLength="6" type="password" value={password} onChange={e=>setPassword(e.target.value)}/></label>{error&&<div className="form-error">{error}</div>}{notice&&<div className="email-note">{notice}</div>}<button className="primary full" disabled={busy}>{busy?'Memproses...':mode==='login'?'Masuk':'Daftar gratis'}</button></form></section></div>;
 
 }
 function TypeButtons({onStart}) { return <div className="quiz-type-grid"><button onClick={()=>onStart('choice')}><span>🖼️</span><b>Pilihan Ganda</b><small>Pilih jawaban yang tepat</small></button><button onClick={()=>onStart('letters')}><span>🔤</span><b>Susun Huruf</b><small>Drag huruf ke jawaban</small></button><button onClick={()=>onStart('listening')}><span>🔊</span><b>Listening</b><small>Dengarkan lalu pilih gambar</small></button><button onClick={()=>onStart('sentence')}><span>🧩</span><b>Susun Kalimat</b><small>Latihan lanjutan gratis</small></button></div>; }
