@@ -35,7 +35,19 @@
 .dictionary article{margin-bottom:10px;flex-wrap:wrap}
 .dictionary article p{margin:5px 0}
 .listen-word{background:#e2f6ef;color:#006b68;border:none;font-size:16px}
-.shortcut{font-weight:700;justify-content:center;color:#006b68}
+.stats-row{margin-bottom:0}
+.stats-row .stat small{color:#596a79;font-size:12px}
+.stats-row .shortcut{font-weight:700;justify-content:center;color:#006b68;gap:6px}
+.guest-note,.guest-note p{display:flex;align-items:center;gap:10px}
+.guest-note{justify-content:space-between;margin-top:14px;padding:12px 18px;border-radius:15px;background:#eaf5f1;color:#275852;font-size:14px}
+.guest-note p{margin:0;line-height:1.5}
+.guest-note svg{flex:none;color:#006b68}
+.guest-note button{border:none;border-radius:10px;background:#006b68;color:#fff;font-weight:700;padding:10px 16px;white-space:nowrap;cursor:pointer}
+.guest-note button:hover{background:#005450}
+.learning-path-head{display:grid;grid-template-columns:1fr auto;align-items:center;gap:6px 16px;margin:32px 0 16px}
+.learning-path-head .eyebrow{grid-column:1/-1;margin:0;color:#b74908}
+.learning-path-head .text-button{padding:5px 0;white-space:nowrap;color:#006b68;font-size:14px}
+.learning-path-head .text-button:hover{text-decoration:underline}
 @media(max-width:900px){
  .site-nav{flex-wrap:wrap;gap:12px;padding:13px 0}
  .site-nav nav{order:3;width:100%;justify-content:center}
@@ -66,5 +78,11 @@
  .stats-row .stat b{font-size:16px}
  .stats-row .stat small{font-size:12px;color:#51636a}
  .stats-row .shortcut{grid-column:1/-1}
+ .guest-note{flex-direction:column;align-items:stretch;margin-top:0;padding:14px}
+ .guest-note button{min-height:42px}
+ .learning-path-head{margin:24px 0 12px;gap:6px}
+ .learning-path-head .eyebrow{grid-column:1;grid-row:1}
+ .learning-path-head .text-button{grid-column:2;grid-row:1;font-size:13px}
+ .learning-path-head h2{grid-column:1/-1}
  .welcome-art button{top:1%;right:-4%;font-size:16px}
 }

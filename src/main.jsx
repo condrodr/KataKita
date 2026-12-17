@@ -340,10 +340,17 @@ function Home({stats,open,practice,resume,progress,onOpenLevel,onNavigate,user,o
     <section className="stats-row">
       <Stat icon="✓" value={stats.learned+' kata'} label="Sudah dipelajari" tone="green"/>
       <Stat icon="★" value={stats.completed+' tema'} label="Selesai" tone="orange"/>
-      <button className="stat shortcut" onClick={()=>practice(topic)}>Latihan tema ini →</button>
+      <button className="stat shortcut" onClick={()=>practice(topic)}>Latihan tema ini <Icon name="arrow" size={18}/></button>
     </section>
-    {!user && <p>Progres tamu berlaku selama sesi ini. <button className="text-button" onClick={onAuth}>Masuk atau daftar</button></p>}
-    <section className="section-head"><div><span className="eyebrow">JALUR BELAJAR</span><h2>Pilih level bahasa Inggrismu</h2></div><button className="text-button" onClick={() => onNavigate('levels')}>Lihat kurikulum <Icon name="arrow" size={17}/></button></section>
+    {!user && <aside className="guest-note">
+      <p><Icon name="info" size={19}/>Progres tamu hanya berlaku selama sesi ini.</p>
+      <button onClick={onAuth}>Masuk atau daftar</button>
+    </aside>}
+    <section className="section-head learning-path-head">
+      <span className="eyebrow">JALUR BELAJAR</span>
+      <h2>Pilih level bahasa Inggrismu</h2>
+      <button className="text-button" onClick={() => onNavigate('levels')}>Lihat kurikulum <Icon name="arrow" size={17}/></button>
+    </section>
     <div className="level-grid">{levels.map(level=><LevelCard key={level.id} level={level} onOpen={onOpenLevel}/>)}</div>
   </div>;
 }
