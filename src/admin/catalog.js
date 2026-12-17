@@ -4,7 +4,7 @@ export const tabs = {
 };
 export const labels = {levels:'Level', chapters:'Bab',units:'Unit', lessons:'Pelajaran',themes:'Tema',
   vocabulary:'Kosakata',grammar_topics:'Grammar', activities:'Aktivitas', questions:'Soal'};
-export const groups={curriculum:['levels','chapters','units','lessons'],words:['themes','vocabulary']};
+export const groups={curriculum:['pathway','levels','chapters','units','lessons'],words:['themes','vocabulary']};
 export const types={
   vocabulary:'Kosakata',grammar:'Grammar',dialogue:'Percakapan',story:'Cerita',audio:'Audio',quiz:'Kuis',challenge:'Tantangan',
   choice:'Pilihan ganda',letters:'Susun huruf',listening:'Listening',sentence:'Susun kalimat',blank:'Isian',

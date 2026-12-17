@@ -3,6 +3,7 @@ import {tabs,groups,labels,types,fields,draft,payload,nameOf} from './catalog';
 import {loadAdmin,saveItem,readKey} from './data';
 import {supabase} from '../services/supabase';
 import './admin.css';
+import Pathway from './Pathway';
 
 const icons=['▦','☷','Aa','G','◉','?','◎','↗','⚙'];
 const date=value=>new Date(value).toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'});
@@ -23,7 +24,7 @@ function Overview({data,go}){
     </button>)}</div>
     <div className="admin-columns">
       <section className="panel"><h2>Persiapan materi</h2>
-        {tasks.map(([table,title,copy,key],i)=><button key={table} className="task" onClick={()=>go(key,table)}>
+        {tasks.map(([table,title,copy,key],i)=><button key={table} className="task" onClick={()=>go(key,key==='curriculum'?'pathway':table)}>
           <i>{data[table].length?'✓':i+1}</i><span><b>{title}</b><small>{copy}</small></span>→
         </button>)}
       </section>
@@ -124,6 +125,7 @@ function Settings({user}){
 
 export default function Dashboard({user,back,logout,Vocabulary}){
   const [tab,select]=useState('overview');
+  const [level,choose]=useState('A0');
   const [table,show]=useState(null);
   const [data,setData]=useState(null);
   const [version,refresh]=useState(0);
@@ -159,8 +161,9 @@ export default function Dashboard({user,back,logout,Vocabulary}){
       :tab==='settings'?<Settings user={user}/>
       :<>
         {groups[tab] && <div className="switches">{groups[tab].map(t=>
-          <button key={t} aria-current={table===t?'page':undefined} onClick={()=>go(tab,t)}>{labels[t]}</button>)}</div>}
-        {table==='vocabulary' ? data.themes.length?<Vocabulary data={data} saved={saved}/>:
+          <button key={t} aria-current={table===t?'page':undefined} onClick={()=>go(tab,t)}>{t==='pathway'?'Peta belajar':labels[t]}</button>)}</div>}
+        {table==='pathway'?<Pathway data={data} level={level} choose={choose} Editor={Editor} saved={saved}/>:
+        table==='vocabulary' ? data.themes.length?<Vocabulary data={data} saved={saved}/>:
           <section className="panel"><p>Buat tema terlebih dahulu untuk menampung kosakata.</p>
           <button className="save" onClick={()=>go('words','themes')}>Kelola tema</button></section>
           :<Records key={table} table={table} data={data} saved={saved}/>}
