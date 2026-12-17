@@ -71,6 +71,34 @@ try {
     select admin_save_question('{"id":"new","activity_id":"a","position":3,"kind":"choice","prompt":"Hello","options":["Halo","Hai"],"accepted":["Halo"],"explanation":"Sapaan"}');`);
   assert.deepEqual((await row("select admin_question_key('new') as key")).key.accepted,['Halo']);
   assert.equal(await count('lesson_attempts'),2);
+  await db.exec("reset role; update chapters set position=100 where id in ('c','new')");
+  await sql('drafts/curriculum.sql');
+  await sql('drafts/a0-c01.sql');
+  const totals=(await db.query(`select a.lesson_id,count(*) as n from activities a
+    join questions q on q.activity_id=a.id join katakita_private.answer_keys k on k.question_id=q.id
+    where a.lesson_id like 'a0-c01-%' and (q.kind <> 'choice' or q.options ? k.accepted[1])
+    group by a.lesson_id`)).rows;
+  assert.deepEqual(totals.map(t=>t.n),[5,5,5,5]);
+  await db.exec('set role anon');
+  for(const t of ['questions','activities','vocabulary','grammar_topics'])
+    assert.equal(await count(t+" where id like 'a0-%'"),0);
+  // Simulate publication only inside this disposable database.
+  await db.exec('reset role');
+  for(const t of ['chapters','units','lessons','themes','vocabulary','grammar_topics'])
+    await db.exec("update "+t+" set published=true where id like 'a0-%'");
+  await db.exec(`set role authenticated; set app.uid='${user}'`);
+  const answers=[
+    ['name','letter','spell','repeat','please'],
+    ['How','do','spell','R-A-N-I.','Rani'],
+    ['Mia','Ben','Lina','Dani','Nina'],
+    ['How do you spell your name?','Sari','repeat','please','How do you spell Bali?']
+  ];
+  for(const [i,id] of ['u1-l1','u1-l2','u2-l1','u2-l2'].entries()){
+    const values=Object.fromEntries(answers[i].map((a,j)=>['a0-spell-q'+(5*i+j+1),a]));
+    const attempt=await row(`select * from submit_lesson('a0-c01-${id}',gen_random_uuid(),'${JSON.stringify(values)}')`);
+    assert.equal(attempt.correct_count,5);
+  }
+  console.log('PASS: A0 chapter 1 draft isolation and grading for 20 questions');
   console.log('PASS: migration, visibility, grading, retries, progress, isolation, admin verification & question keys');
 } catch(e) { console.error(e.message,e.where,e.position); process.exitCode=1; }
 finally { await db.close(); }

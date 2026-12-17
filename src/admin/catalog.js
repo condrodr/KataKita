@@ -22,7 +22,7 @@ export const fields={
     ['examples','Contoh bahasa Inggris | Arti (satu pasangan per baris)','area',true],published],
   activities:[['lesson_id','Pelajaran','lessons'],title,position,
     ['kind','Jenis aktivitas',['vocabulary','grammar','dialogue','story','audio','quiz','challenge']],
-    ...refs,['body','Isi aktivitas','area',true]],
+    ...refs,['body','Isi aktivitas','area',true],['spelling','Nama untuk dieja dengan suara (contoh MIA)','text',true]],
   questions:[['activity_id','Aktivitas','activities'],position,
     ['kind','Jenis soal',['choice','letters','listening','sentence','blank','dictation','dialogue','correction']],
     ['prompt','Pertanyaan','area'],['options','Pilihan (satu per baris)','area',true],
@@ -41,6 +41,7 @@ function pairs(text,keys){
 export function draft(table,row={}){
   const content=row.content||{};
   return {published:false,position:1,pass_percent:80,sort_order:1,kind:table==='questions'?'choice':'dialogue',...row,
+    spelling:content.spelling||'',
     examples:row.examples?.map(x=>[x.en,x.id].join(' | ')).join('\n'),
     body:content.lines?.map(x=>[x.speaker,x.en,x.id].join(' | ')).join('\n') || content.text || '',
     options:row.options?.join('\n'),accepted:row.accepted?.join('\n')};
@@ -58,6 +59,12 @@ export function payload(table,form){
       throw Error('Pilih materi terkait untuk aktivitas ini.');
     if(item.kind==='dialogue'&&!item.body) throw Error('Isi setidaknya satu baris percakapan.');
     item.content={...form.content};
+    delete item.content.spelling;
+    if(item.kind==='audio' && item.spelling){
+      if(!/^[a-z]+$/i.test(item.spelling)) throw Error('Gunakan huruf A sampai Z tanpa tanda hubung.');
+      item.content.spelling=item.spelling.toUpperCase();
+    }
+    delete item.spelling;
     delete item.content.lines; delete item.content.text;
     if(item.kind==='dialogue') item.content.lines=pairs(item.body,['speaker','en','id']);
     else if(item.body) item.content.text=item.body;

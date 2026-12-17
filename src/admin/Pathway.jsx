@@ -1,7 +1,9 @@
 import React,{useState} from 'react';
+import LessonPreview from './LessonPreview';
 
 export default function Pathway({data,level,choose,Editor,saved}){
   const [editing,edit]=useState(null);
+  const [preview,show]=useState(null);
   const [expanded,expand]=useState(null);
   const [query,search]=useState('');
   const chapters=data.chapters.filter(c=>c.level_id===level);
@@ -14,6 +16,7 @@ export default function Pathway({data,level,choose,Editor,saved}){
   const current=data.levels.find(l=>l.id===level);
   const units=tree.flatMap(c=>c.units);
   const lessons=units.flatMap(u=>u.lessons);
+  if(preview) return <LessonPreview data={data} lesson={preview} close={()=>show(null)}/>;
   if(editing) return <Editor table={editing.table} row={editing.row} data={data} saved={saved} close={()=>edit(null)}/>;
   const change=(table,id)=>edit({table,row:data[table].find(r=>r.id===id)});
   return <section className="pathway panel">
@@ -36,11 +39,14 @@ export default function Pathway({data,level,choose,Editor,saved}){
             <div className="path-entry"><b>Unit {u.position} · {u.title}</b><button className="link-btn" onClick={()=>change('units',u.id)}>Ubah unit</button></div>
             {u.lessons.map(l=>{
               const count=data.activities.filter(a=>a.lesson_id===l.id).length;
-              return <button key={l.id} className="path-lesson" onClick={()=>change('lessons',l.id)}>
+              return <div key={l.id} className="path-lesson">
                 <div><b>{u.position}.{l.position}　{l.title}</b><small>{l.objective}</small>
                   <small>{count?count+' aktivitas':'Belum ada aktivitas'} · {c.published && u.published && l.published?'Terbit':'Belum tampil'}</small>
-                </div><span>Ubah →</span>
-              </button>;
+                </div><div className="lesson-actions">
+                  {!!count && <button className="save" onClick={()=>{show(l);window.scrollTo(0,0)}}>Pratinjau</button>}
+                  <button className="link-btn" onClick={()=>change('lessons',l.id)}>Ubah →</button>
+                </div>
+              </div>;
             })}
           </section>)}
         </div>}

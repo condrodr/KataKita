@@ -51,6 +51,7 @@ function Editor({table,row,data,close,saved}){
     <h2>{row.id?'Ubah':'Tambah'} {labels[table]}</h2>
     {['activities','questions'].includes(table) && <p>Aktivitas dan soal mengikuti status terbit pelajaran, unit, dan bab. Gunakan pelajaran draf selama menyusun materi.</p>}
     {fields[table].map(([key,label,type,optional])=>{
+      if(key==='spelling' && form.kind!=='audio') return null;
       const input={id:'field-'+key,required:!optional,value:form[key]??'',onChange:e=>set({...form,[key]:e.target.value})};
       if(key==='body'&&form.kind==='dialogue') label='Percakapan · Nama | Kalimat Inggris | Arti (satu dialog per baris)';
       const opts=Array.isArray(type)?type.map(k=>[k,types[k]]):data[type]?.map(r=>[r.id,nameOf(r)+' · '+(r.level_id||short(r.id))]);
