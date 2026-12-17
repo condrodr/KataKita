@@ -5,6 +5,8 @@ import { levels, totalTarget } from './data/levels';
 import { themeCatalog } from './data/catalog';
 import { fetchVocabulary, getCurrentUser, signIn, signOut, signUp, saveVocabulary, removeVocabulary, searchWikimediaImages } from './services/supabase';
 import './styles.css';
+import { Landing, Site, Dictionary, routes, titles } from './Explore';
+import './explore.css';
 
 const STORAGE_KEY = 'katakita-progress-v1';
 const USER_KEY = 'katakita-user-v1';
@@ -62,8 +64,8 @@ function loadProgress() {
 }
 
 function App() {
-  const [, setContentVersion] = useState(0);
-  const [page, setPage] = useState('home');
+  const [contentVersion, setContentVersion] = useState(0);
+  const [page, setPage] = useState('landing');
   const [progress, setProgress] = useState(loadProgress);
   const [guestProgress, setGuestProgress] = useState(EMPTY_PROGRESS);
   const [activeTheme, setActiveTheme] = useState(null);
@@ -71,8 +73,7 @@ function App() {
   const [quiz, setQuiz] = useState(null);
   const [user, setUser] = useState(() => { try { return JSON.parse(localStorage.getItem(USER_KEY)); } catch { return null; } });
   useEffect(() => {
-    const onPop = () => setContentVersion(v => v + 1);
-    window.addEventListener('popstate', onPop);
+
     fetchVocabulary().then(rows => {
       const remote = normalizeThemes(rows).filter(theme => theme.words.length);
       if (remote.length) {
@@ -81,7 +82,7 @@ function App() {
         setContentVersion(v => v + 1);
       }
     }).catch(error => console.warn('Materi Supabase tidak dapat dimuat; memakai data lokal.', error));
-    return () => window.removeEventListener('popstate', onPop);
+
   }, []);
   useEffect(() => { getCurrentUser().then(account => { if (account) setUser(account); }).catch(() => {}); }, []);
   const [authOpen, setAuthOpen] = useState(false);
@@ -89,26 +90,55 @@ function App() {
   const [practiceTheme, setPracticeTheme] = useState(null);
   const [selectedLevel, setSelectedLevel] = useState(levels[0]);
 
-  // Keep the current screen addressable, so refresh/back/deep links work.
+  const storage = user ? localStorage : sessionStorage;
+  const resumeKey = 'kilinggo:last:' + (user?.id || 'guest');
   useEffect(() => {
-    const path = window.location.pathname.replace(/\/$/, '') || '/';
-    const parts = path.split('/').filter(Boolean);
-    if (parts[0] === 'tema' && parts[1]) {
-      const found = themes.find(t => t.id === decodeURIComponent(parts[1]));
-      if (found) { setActiveTheme(found); setWordIndex(0); setPage('learn'); return; }
+    if (page !== 'learn' || !activeTheme) return;
+    storage.setItem(resumeKey, JSON.stringify({theme:activeTheme.id,index:wordIndex}));
+    const path = themePath(activeTheme);
+    if (location.pathname === path) {
+      history.replaceState(history.state,'',path+(wordIndex ? '?kata='+(wordIndex+1) : '')+location.hash);
     }
-    if (parts[0] === 'level' && parts[1]) {
-      const found = levels.find(l => l.id.toLowerCase() === decodeURIComponent(parts[1]).toLowerCase());
-      if (found) { setSelectedLevel(found); setPage('level'); return; }
+  }, [page,activeTheme,wordIndex,resumeKey,storage]);
+
+  useEffect(() => {
+    function readRoute() {
+      setAuthOpen(false); setPracticeTheme(null); setFinishOpen(false);
+      const path = location.pathname.replace(/\/$/, '') || '/';
+      const parts = path.split('/').filter(Boolean);
+      const levelId = parts[0]==='level' ? parts[1] : parts[0]==='app' && parts[1]==='belajar' ? parts[2] : null;
+      const level = levels.find(l=>l.id.toLowerCase()===levelId?.toLowerCase());
+      if (level) {setSelectedLevel(level); setPage('level'); return;}
+      if(parts[0]==='tema') {
+        const theme=themes.find(t=>encodeURIComponent(t.id)===parts[1]);
+        if(theme){
+          const index=Number(new URLSearchParams(location.search).get('kata'))-1;
+          setActiveTheme(theme);setWordIndex(theme.words[index]?index:0);setPage('learn');return;
+        }
+      }
+      const legacy={'/app':'home','/kurikulum':'levels','/latihan':'practice','/profil':'profile',
+        '/progres':'progress','/tentang':'about','/belajar-bahasa-inggris':'landing'};
+      const target=Object.keys(routes).find(key=>routes[key]===path) || legacy[path] || 'landing';
+      setPage(target==='admin' && user?.access_level!=='admin' ? 'profile' : target==='progress' && !user ? 'profile' : target);
     }
-    if (path === '/kurikulum') { setPage('levels'); return; }
-    if (path === '/latihan') { setPage('practice'); return; }
-    if (path === '/progres') { setPage(user ? 'progress' : 'home'); return; }
-    if (path === '/profil') { setPage('profile'); return; }
-    if (path === '/tentang') { setPage('about'); return; }
-    if (path === '/admin') { setPage(user?.access_level === 'admin' ? 'admin' : 'home'); return; }
-    setPage('home');
-  }, []);
+    readRoute();
+    window.addEventListener('popstate',readRoute);
+    return ()=>window.removeEventListener('popstate',readRoute);
+  }, [contentVersion,user?.id,user?.access_level]);
+
+  useEffect(()=>{
+    const title=page==='learn'?activeTheme.title:page==='level'?selectedLevel.label:titles[page];
+    document.title=title+' | Kilinggo';
+    const descriptions={
+      landing:'Belajar bahasa Inggris gratis bersama Kiki lewat kosakata, contoh kalimat dan latihan interaktif.',
+      beginner:'Mulai belajar dari sapaan, angka, dan warna. Dengarkan pelafalan lalu coba latihan bahasa Inggris tingkat A1.',
+      catalog:'Jelajahi kosakata bahasa Inggris berdasarkan tema dan tingkat A1 hingga C2.',
+      dictionary:'Cari kosakata bahasa Inggris atau Indonesia, dengarkan pelafalan dan baca contoh kalimat beserta artinya.',
+      exercises:'Coba pilihan ganda, susun huruf, listening, dan susun kalimat berdasarkan tema pilihanmu.',
+      about:'Kenali Kiki dan cerita di balik Kilinggo, ruang belajar bahasa Inggris gratis.'
+    };
+    document.querySelector('meta[name="description"]').content=descriptions[page] || 'Ruang belajar bahasa Inggris Kilinggo.';
+  },[page,activeTheme,selectedLevel]);
 
   useEffect(() => { if (user) localStorage.setItem(STORAGE_KEY, JSON.stringify(progress)); }, [progress, user]);
   useEffect(() => user ? localStorage.setItem(USER_KEY, JSON.stringify(user)) : localStorage.removeItem(USER_KEY), [user]);
@@ -119,14 +149,16 @@ function App() {
     const learned = Object.values(effectiveProgress.learned).reduce((sum, words) => sum + words.length, 0);
     const completed = themes.filter(t => effectiveProgress.learned[t.id]?.length === t.words.length).length;
     return { learned, completed, total: themes.reduce((s, t) => s + t.words.length, 0) };
-  }, [effectiveProgress]);
+  }, [effectiveProgress,contentVersion]);
 
-  function openTheme(theme) {
-    setActiveTheme(theme); setWordIndex(0); setPage('learn'); window.history.pushState({}, '', themePath(theme)); window.scrollTo(0, 0);
+  function openTheme(theme,index=0) {
+    setActiveTheme(theme);setWordIndex(index);setPage('learn');
+    window.history.pushState({},'',themePath(theme)+(index ? '?kata='+(index+1) : ''));window.scrollTo(0,0);
   }
 
   function openLevel(level) {
-    setSelectedLevel(level); setPage('level'); window.history.pushState({}, '', `/level/${encodeURIComponent(level.id)}`); window.scrollTo(0, 0);
+    setSelectedLevel(level);setPage('level');
+    window.history.pushState({},'','/app/belajar/'+level.id.toLowerCase());window.scrollTo(0,0);
   }
 
   function openPractice(theme) {
@@ -159,6 +191,7 @@ function App() {
     });
     if (!questions.length) return;
     setQuiz({ theme, questions, index: 0, correct: 0, answer: '', checked: false });
+    window.history.pushState({},'',routes.practice);
     setPage('quiz'); window.scrollTo(0, 0);
   }
 
@@ -186,39 +219,41 @@ function App() {
   const navigate = target => {
     if (target === 'progress' && !user) { setAuthOpen(true); return; }
     if (target === 'admin' && user?.access_level !== 'admin') return;
-    const paths = { home: '/', levels: '/kurikulum', practice: '/latihan', progress: '/progres', profile: '/profil', about: '/tentang', admin: '/admin' };
-    setPage(target); setActiveTheme(null); window.history.pushState({}, '', paths[target] || '/'); window.scrollTo(0, 0);
+    setPage(target);setActiveTheme(null);window.history.pushState({},'',routes[target]);window.scrollTo(0,0);
   };
 
   function returnToThemeList(theme = activeTheme) {
-    setFinishOpen(false); setActiveTheme(null);
-    const level = theme && levels.find(l => l.themeIds.includes(theme.id));
-    if (level) { setSelectedLevel(level); setPage('level'); window.history.pushState({}, '', `/level/${encodeURIComponent(level.id)}`); }
-    else { setPage('levels'); window.history.pushState({}, '', '/kurikulum'); }
-    window.scrollTo(0, 0);
+    setFinishOpen(false);setActiveTheme(null);
+    const level=theme && levels.find(l=>l.themeIds.includes(theme.id));
+    if(level) openLevel(level); else navigate('levels');
   }
 
-  return <div className="app-shell">
+  const publicPage=['landing','beginner','catalog','dictionary','exercises','about'].includes(page);
+  const stage=import.meta.env.KATAKITA.stage;
+  const banner=stage!=='production' && <div role="status" className="stage">{stage==='preview'?'Preview':'Development'} · {import.meta.env.KATAKITA.url?'Supabase Dev':'Data lokal'}</div>;
+  return <>
+    {publicPage ? <Site page={page} go={navigate} brand={<Brand onHome={()=>navigate('landing')}/>}>
+      {banner}
+      {['landing','beginner'].includes(page) && <Landing beginner={page==='beginner'} themes={themes} go={navigate} open={openTheme} play={speak}/>}
+      {page==='dictionary' && <Dictionary themes={themes} open={openTheme} play={speak}/>}
+      {page==='catalog' && <Levels onOpen={openTheme} user={user}/>}
+      {page==='exercises' && <PracticeHub progress={effectiveProgress} onPractice={openPractice} user={user}/>}
+      {page==='about' && <About/>}
+    </Site> : <div className="app-shell">
     <aside className="sidebar">
-      <Brand onHome={() => navigate("home")} />
+      <Brand onHome={() => navigate("landing")} />
       <Nav page={page} onNavigate={navigate} user={user} />
       <div className="side-note"><span>💡</span><p><strong>Belajar sedikit,<br/>setiap hari.</strong></p></div>
     </aside>
     <main className="main">
-      <div className="mobile-brand"><Brand onHome={() => navigate("home")} /></div>
-      {import.meta.env.KATAKITA.stage !== 'production' && (
-        <div role="status" style={{background:'#fff2dc',color:'#783709',padding:'8px 14px',borderRadius:12,fontSize:13}}>
-          <strong>{import.meta.env.KATAKITA.stage === 'preview' ? 'Preview' : 'Development'}</strong>
-          {import.meta.env.KATAKITA.url ? ' · Supabase Dev' : ' · Data lokal · Supabase Dev belum terhubung'}
-        </div>
-      )}
-      {page === 'home' && <Home stats={stats} progress={effectiveProgress} onOpenLevel={openLevel} onNavigate={navigate} user={user} onAuth={()=>setAuthOpen(true)} />}
+      <div className="mobile-brand"><Brand onHome={() => navigate("landing")} /></div>
+      {banner}
+      {page === 'home' && <Home open={openTheme} practice={openPractice} resume={storage.getItem(resumeKey)} stats={stats} progress={effectiveProgress} onOpenLevel={openLevel} onNavigate={navigate} user={user} onAuth={()=>setAuthOpen(true)} />}
       {page === 'levels' && <Levels onOpen={openTheme} user={user} />}
       {page === 'level' && <LevelThemes level={selectedLevel} progress={effectiveProgress} onOpen={openTheme} onPractice={openPractice} user={user} onBack={()=>navigate('levels')} />}
       {page === 'practice' && <PracticeHub progress={effectiveProgress} onPractice={openPractice} user={user} onOpenLevel={openLevel} />}
       {page === 'progress' && user && <Progress stats={stats} progress={effectiveProgress} onOpen={openTheme} user={user} />}
       {page === 'profile' && <Profile user={user} onAuth={()=>setAuthOpen(true)} onAdmin={()=>navigate('admin')} onLogout={async()=>{await signOut();setUser(null);navigate('home')}} />}
-      {page === 'about' && <About />}
       {page === 'admin' && user?.access_level === 'admin' && <AdminVocabulary />}
       {page === 'learn' && activeTheme && <Learn theme={activeTheme} index={wordIndex} progress={effectiveProgress} onBack={() => returnToThemeList(activeTheme)} onSpeak={speak} onSelect={setWordIndex} onNext={() => {
         markLearned(activeTheme, activeTheme.words[wordIndex]);
@@ -227,10 +262,11 @@ function App() {
       {page === 'quiz' && quiz && <Quiz quiz={quiz} onAnswer={answerQuiz} onNext={nextQuestion} onSpeak={speak} onDone={() => navigate('home')} />}
     </main>
     <nav className="bottom-nav"><Nav page={page} onNavigate={navigate} user={user} /></nav>
+  </div>}
     {authOpen && <AuthModal onClose={()=>setAuthOpen(false)} onSuccess={newUser=>{setUser(newUser);setAuthOpen(false)}} />}
     {finishOpen && <FinishModal user={user} theme={activeTheme} onClose={()=>returnToThemeList(activeTheme)} onAuth={()=>{setFinishOpen(false);setAuthOpen(true)}} onQuiz={type=>{setFinishOpen(false);startQuiz(activeTheme,type)}} />}
     {practiceTheme && <PracticeModal theme={practiceTheme} onClose={()=>setPracticeTheme(null)} onStart={type=>{const selected=practiceTheme;setPracticeTheme(null);startQuiz(selected,type)}} />}
-  </div>;
+  </>;
 }
 
 function Brand({ onHome }) {
@@ -241,27 +277,39 @@ function Brand({ onHome }) {
 }
 
 function Nav({ page, onNavigate, user }) {
-  const items = [['home','home','Beranda'],['levels','grid','Tema'],['practice','check','Latihan'],['progress','chart','Progres'],['profile','user','Profil'],['about','info','Tentang'], ...(user?.access_level === 'admin' ? [['admin','grid','Admin']] : [])];
+  const items = [['home','home','Beranda'],['levels','grid','Belajar'],['practice','check','Latihan'],['progress','chart','Progres'],['profile','user','Profil'],['dictionary','info','Kamus'], ...(user?.access_level === 'admin' ? [['admin','grid','Admin']] : [])];
   return <div className="nav-list">{items.map(([id, icon, label]) => <button key={id} className={(page === id || (id === 'levels' && ['level','learn'].includes(page))) ? 'active' : ''} onClick={() => onNavigate(id)}><span className="nav-icon"><Icon name={icon}/>{id==='progress'&&!user&&<i>🔒</i>}</span><span>{label}</span></button>)}</div>;
 }
 
 function Header({ eyebrow, title, copy, user }) { return <header className="page-header"><div><span className="eyebrow">{eyebrow}</span><h1>{title}</h1><p>{copy}</p></div>{user?.name && <div className="header-avatar">{user.name[0]?.toUpperCase()}</div>}</header>; }
 
-function Home({ stats, onOpenLevel, onNavigate, user, onAuth }) {
+function Home({stats,open,practice,resume,progress,onOpenLevel,onNavigate,user,onAuth}) {
+  let last;
+  try {last=JSON.parse(resume)} catch {}
+  const recent=themes.find(t=>t.id===last?.theme);
+  const topic=recent || themes.find(t=>t.id==='greetings') || themes[0];
+  const index=recent?.words[last.index] ? last.index : 0;
+  const seen=progress.learned[topic.id]?.length || 0;
+  const complete=seen>=topic.words.length;
   return <div className="page fade-in">
-    <Header eyebrow="KILINGGO · DARI KATA, JADI BISA." title={user ? `Halo, ${user.name}! 👋` : 'Belajar Bahasa Inggris dari Nol'} copy="Pilih level, pelajari kosakata per tema, lalu uji kemampuanmu dengan latihan interaktif." user={user} />
+    <Header eyebrow="RUANG BELAJAR" title={user ? 'Halo, '+user.name+'!' : 'Belajar bersama Kiki'} copy="Pelajari satu tema, lalu coba latihan singkat." user={user}/>
     <section className="hero-card kiki-hero">
       <div className="hero-copy">
-        <span className="pill-light">A1 · PEMULA</span>
-        <h2>Hai, aku Kiki!</h2>
-        <p>Yuk, mulai dari kata-kata yang kamu pakai sehari-hari.</p>
-        <button className="primary white" onClick={() => onOpenLevel(levels[0])}>Jelajahi level A1 <Icon name="arrow" size={18}/></button>
+        <span className="pill-light">{recent?'TEMA TERAKHIR':'MULAI DARI SINI'}</span>
+        <h2>{topic.subtitle || topic.title}</h2>
+        <p>{seen} dari {topic.words.length} kata dipelajari</p>
+        <button className="primary white" onClick={()=>complete?practice(topic):open(topic,index)}>
+          {complete?'Mulai latihan':recent?'Lanjut belajar':'Mulai belajar'} <Icon name="arrow" size={18}/>
+        </button>
       </div>
-      <img src="/kiki-wave.webp" alt="Kiki melambaikan tangan sambil membawa buku" />
+      <img src="/kiki-wave.webp" alt="Kiki melambaikan tangan"/>
     </section>
-    {!user && <section className="intro-strip"><div><span>🌱</span><p><b>Semua materi dan metode latihan gratis</b><small>Belajar dapat langsung dimulai. Daftar atau masuk hanya jika ingin menyimpan progres dan nilai.</small></p></div><button className="primary" onClick={onAuth}>Daftar untuk simpan progres</button></section>}
-    {user && <section className="stats-row"><Stat icon="✓" value={stats.learned + " kata"} label="Sudah dipelajari" tone="green"/></section>}
-    <section className="cefr-note"><span>📚</span><div><b>Disusun dengan referensi Cambridge English Vocabulary Profile</b><p>EVP membantu memeriksa makna kata dan frasa yang lazim diketahui pada setiap level CEFR A1–C2. Struktur dan target di aplikasi ini adalah rancangan kurikulum Kilinggo, bukan silabus resmi Cambridge.</p></div></section>
+    <section className="stats-row">
+      <Stat icon="✓" value={stats.learned+' kata'} label="Sudah dipelajari" tone="green"/>
+      <Stat icon="★" value={stats.completed+' tema'} label="Selesai" tone="orange"/>
+      <button className="stat shortcut" onClick={()=>practice(topic)}>Latihan tema ini →</button>
+    </section>
+    {!user && <p>Progres tamu berlaku selama sesi ini. <button className="text-button" onClick={onAuth}>Masuk atau daftar</button></p>}
     <section className="section-head"><div><span className="eyebrow">JALUR BELAJAR</span><h2>Pilih level bahasa Inggrismu</h2></div><button className="text-button" onClick={() => onNavigate('levels')}>Lihat kurikulum <Icon name="arrow" size={17}/></button></section>
     <div className="level-grid">{levels.map(level=><LevelCard key={level.id} level={level} onOpen={onOpenLevel}/>)}</div>
   </div>;
@@ -283,11 +331,11 @@ function ThemeCard({ theme, progress, onOpen, onPractice, user }) {
 
 function LevelCard({level,onOpen}) { const total = levelWordTotal(level); return <button className="level-card" onClick={()=>onOpen(level)} style={{'--level':level.color,'--soft':level.soft}}><span className="level-code">{level.id}</span><div><b>{level.name}</b><small>{level.label} · {total.toLocaleString('id-ID')} kata tersedia</small></div><Icon name="arrow"/></button>; }
 
-function Levels({onOpen,user}) { return <div className="page fade-in"><Header eyebrow="KURIKULUM PER TEMA" title="Pilih Tema" copy="Buka tema langsung. Target setiap level dihitung dari kosakata yang tersedia di database." user={user}/><section className="curriculum-summary"><div><b>Materi yang tersedia</b><p>Setiap level menampilkan tema aktif dan jumlah kata aktual. Tema yang belum memiliki data akan muncul sebagai materi berikutnya.</p></div></section>{levels.map(level=>{const actual=level.themeIds.map(id=>themes.find(t=>t.id===id)).filter(Boolean);const total=actual.reduce((sum,t)=>sum+t.words.length,0);const planned=themeCatalog.filter(item=>item.level===level.id&&!actual.some(t=>t.title.toLowerCase()===item.title.toLowerCase()));return <section className="curriculum-level" key={level.id}><div className="curriculum-level-head"><span className="level-code">{level.id}</span><div><h2>{level.name}</h2><p>{level.outcome}</p></div><strong>{total} kata</strong></div><div className="catalog-grid">{[...actual.map(theme=>({theme})),...planned.map(item=>({item}))].map((entry,i)=>entry.theme?<article className="catalog-card ready" key={entry.theme.id}><span className="level-code">{level.id}</span><div><h3>{entry.theme.title}</h3><small>{entry.theme.subtitle} · {entry.theme.words.length} kata</small></div><button onClick={()=>onOpen(entry.theme)}>Buka tema <Icon name="arrow" size={17}/></button></article>:<article className="catalog-card" key={`${level.id}-${i}`}><span className="level-code">{level.id}</span><div><h3>{entry.item.title}</h3><small>Target {entry.item.target} entri · Materi berikutnya</small></div><span className="planned-label">Segera hadir</span></article>)}</div></section>})}</div>; }
+function Levels({onOpen,user}) { return <div className="page fade-in"><Header eyebrow="KURIKULUM PER TEMA" title="Kosakata Bahasa Inggris" copy="Pilih tema sesuai minat dan tingkat kemampuanmu." user={user}/><section className="curriculum-summary"><div><b>Materi yang tersedia</b><p>Setiap level menampilkan tema aktif dan jumlah kata aktual. Tema yang belum memiliki data akan muncul sebagai materi berikutnya.</p></div></section>{levels.map(level=>{const actual=level.themeIds.map(id=>themes.find(t=>t.id===id)).filter(Boolean);const total=actual.reduce((sum,t)=>sum+t.words.length,0);const planned=themeCatalog.filter(item=>item.level===level.id&&!actual.some(t=>t.title.toLowerCase()===item.title.toLowerCase()));return <section className="curriculum-level" key={level.id}><div className="curriculum-level-head"><span className="level-code">{level.id}</span><div><h2>{level.name}</h2><p>{level.outcome}</p></div><strong>{total} kata</strong></div><div className="catalog-grid">{[...actual.map(theme=>({theme})),...planned.map(item=>({item}))].map((entry,i)=>entry.theme?<article className="catalog-card ready" key={entry.theme.id}><span className="level-code">{level.id}</span><div><h3>{entry.theme.title}</h3><small>{entry.theme.subtitle} · {entry.theme.words.length} kata</small></div><button onClick={()=>onOpen(entry.theme)}>Buka tema <Icon name="arrow" size={17}/></button></article>:<article className="catalog-card" key={`${level.id}-${i}`}><span className="level-code">{level.id}</span><div><h3>{entry.item.title}</h3><small>Target {entry.item.target} entri · Materi berikutnya</small></div><span className="planned-label">Segera hadir</span></article>)}</div></section>})}</div>; }
 
 function LevelThemes({level,progress,onOpen,onPractice,user,onBack}) { const available=level.themeIds.map(id=>themes.find(t=>t.id===id)).filter(Boolean); const total=available.reduce((sum,t)=>sum+t.words.length,0); return <div className="page fade-in"><button className="back-link" onClick={onBack}><Icon name="back" size={18}/> Semua level</button><section className="level-banner" style={{'--level':level.color,'--soft':level.soft}}><span className="level-code big">{level.id}</span><div><span className="eyebrow">{level.name.toUpperCase()}</span><h1>{level.label}</h1><p>{level.focus}</p><small>{total.toLocaleString('id-ID')} kata tersedia · {level.outcome}</small></div></section><section className="section-head"><div><span className="eyebrow">TEMA LEVEL {level.id}</span><h2>Pilih tema untuk dipelajari</h2></div></section>{available.length>0&&<div className="theme-grid all">{available.map(t=><ThemeCard key={t.id} theme={t} progress={progress} onOpen={onOpen} onPractice={onPractice} user={user}/>)}</div>}<div className="planned-section"><h3>{available.length?'Tema berikutnya':'Materi sedang disiapkan'}</h3><div className="planned-grid">{level.planned.map(name=><div key={name}><span>📖</span><p><b>{name}</b><small>Segera hadir · tetap gratis</small></p></div>)}</div></div></div>; }
 
-function PracticeHub({progress,onPractice,user}) { return <div className="page fade-in"><Header eyebrow="RUANG LATIHAN" title="Latihan per Level dan Tema" copy="Pilih tema mana pun yang sudah tersedia. Semua jenis latihan gratis." user={user}/><div className="practice-intro"><span>🎯</span><div><b>Empat cara berlatih</b><p>Pilihan Ganda, Susun Huruf, Listening, dan Susun Kalimat. Nilai terbaik disimpan ke Progres.</p></div></div>{levels.filter(l=>l.themeIds.length).map(level=><section className="practice-level" key={level.id}><h2><span style={{background:level.color}}>{level.id}</span>{level.name}</h2><div className="practice-theme-grid">{level.themeIds.map(id=>themes.find(t=>t.id===id)).filter(Boolean).map(t=><button key={t.id} onClick={()=>onPractice(t)}><span className="list-emoji" style={{background:t.color}}>{t.emoji}</span><div><b>{t.title}</b><small>{t.words.length} soal · Nilai terbaik {progress.scores[t.id]||0}</small></div><Icon name="arrow"/></button>)}</div></section>)}</div>; }
+function PracticeHub({progress,onPractice,user}) { return <div className="page fade-in"><Header eyebrow="RUANG LATIHAN" title="Latihan Bahasa Inggris" copy="Pilih tema mana pun yang sudah tersedia. Semua jenis latihan gratis." user={user}/><div className="practice-intro"><span>🎯</span><div><b>Empat cara berlatih</b><p>Pilihan Ganda, Susun Huruf, Listening, dan Susun Kalimat. Nilai terbaik disimpan ke Progres.</p></div></div>{levels.filter(l=>l.themeIds.length).map(level=><section className="practice-level" key={level.id}><h2><span style={{background:level.color}}>{level.id}</span>{level.name}</h2><div className="practice-theme-grid">{level.themeIds.map(id=>themes.find(t=>t.id===id)).filter(Boolean).map(t=><button key={t.id} onClick={()=>onPractice(t)}><span className="list-emoji" style={{background:t.color}}>{t.emoji}</span><div><b>{t.title}</b><small>{t.words.length} soal · Nilai terbaik {progress.scores[t.id]||0}</small></div><Icon name="arrow"/></button>)}</div></section>)}</div>; }
 
 function Progress({stats,progress,onOpen,user}) { return <div className="page fade-in"><Header eyebrow="PERJALANANMU" title={`Progres ${user.name}`} copy="Setiap kata baru adalah satu langkah maju." user={user}/><section className="progress-banner"><div className="ring" style={{'--pct': `${Math.round(stats.learned/stats.total*100)}%`}}><span>{Math.round(stats.learned/stats.total*100)}%</span></div><div><h2>Hebat, teruskan!</h2><p>Kamu sudah mempelajari <b>{stats.learned} dari {stats.total} kata</b>.</p></div></section><div className="progress-list">{themes.map(t=>{const n=progress.learned[t.id]?.length||0;return <button key={t.id} onClick={()=>onOpen(t)}><span className="list-emoji" style={{background:t.color}}>{t.emoji}</span><div><b>{t.title}</b><small>{n}/{t.words.length} kata · Nilai terbaik {progress.scores[t.id]||0}</small><div className="bar dark"><i style={{width:`${n/t.words.length*100}%`,background:t.accent}}/></div></div><Icon name="arrow"/></button>})}</div></div>; }
 
