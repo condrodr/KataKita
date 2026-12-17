@@ -12,7 +12,7 @@ export const titles = {
   dictionary:'Kamus Bahasa Inggris dan Indonesia', catalog:'Kosakata Bahasa Inggris per Tema',
   exercises:'Latihan Bahasa Inggris Gratis', about:'Tentang Kilinggo', home:'Beranda Belajar',
   levels:'Jalur Belajar', practice:'Ruang Latihan', progress:'Progres Belajar',
-  profile:'Profil', admin:'Kelola Kosakata', quiz:'Kuis'
+  profile:'Profil', admin:'Dashboard admin', quiz:'Kuis'
 };
 
 export function Link({to, go, children, ...props}) {

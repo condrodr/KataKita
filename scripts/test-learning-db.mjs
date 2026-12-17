@@ -10,7 +10,7 @@ const row = async query => (await db.query(query)).rows[0];
 const count = async table => (await row('select count(*) as n from '+table)).n;
 try {
   await db.exec(`create role anon; create role authenticated; create schema auth;
-    create table auth.users(id uuid primary key);
+    create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,raw_user_meta_data jsonb);
     insert into auth.users values ('${user}'),('${other}');
     create function auth.uid() returns uuid language sql as $$
       select current_setting('app.uid',true)::uuid $$;
@@ -21,6 +21,7 @@ try {
     insert into vocabulary(id,theme_id,english,indonesian,definition,definition_id,example,translation)
     values ('friend','greet','friend','teman','A person you like','Teman','My friend','Temanku');`);
   await sql('migrations/20261217000100_learning.sql');
+  await sql('migrations/20261217000200_admin.sql');
   assert.equal(await count('vocabulary'),1);
   await db.exec(`insert into chapters values ('c','A0','Halo','Berkenalan',1,false);
     insert into units values ('u','c','Teman',1,true);
@@ -55,6 +56,21 @@ try {
   await db.exec(`set app.uid='${other}'`);
   for (const t of ['lesson_attempts','question_results','lesson_progress','skill_progress','lesson_bookmarks'])
     assert.equal(await count(t),0,t);
-  console.log('PASS: migration, visibility, grading, retries, progress, isolation');
+  await assert.rejects(db.exec("update profiles set access_level='admin'"),/permission denied/);
+  await assert.rejects(db.exec("select admin_question_key('q')"),/insufficient_privilege|permission denied/);
+  await assert.rejects(db.exec("insert into chapters values ('new','A1','Test','Test',1,false)"),/row-level security/);
+  await db.exec(`reset role;
+    insert into katakita_private.admin_invites(email) values ('test@example.com');
+    update auth.users set email='test@example.com',raw_user_meta_data='{"access_level":"admin"}' where id='${other}';
+    set role authenticated;`);
+  assert.equal((await row('select is_kilinggo_admin() as allowed')).allowed,false);
+  await db.exec(`reset role; update auth.users set email_confirmed_at=now() where id='${other}';
+    set role authenticated;`);
+  assert.equal((await row('select is_kilinggo_admin() as allowed')).allowed,true);
+  await db.exec(`insert into chapters values ('new','A1','Test','Test',1,false);
+    select admin_save_question('{"id":"new","activity_id":"a","position":3,"kind":"choice","prompt":"Hello","options":["Halo","Hai"],"accepted":["Halo"],"explanation":"Sapaan"}');`);
+  assert.deepEqual((await row("select admin_question_key('new') as key")).key.accepted,['Halo']);
+  assert.equal(await count('lesson_attempts'),2);
+  console.log('PASS: migration, visibility, grading, retries, progress, isolation, admin verification & question keys');
 } catch(e) { console.error(e.message,e.where,e.position); process.exitCode=1; }
 finally { await db.close(); }

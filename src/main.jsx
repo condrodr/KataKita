@@ -3,13 +3,13 @@ import { createRoot } from 'react-dom/client';
 import { themes as localThemes } from './data/vocabulary';
 import { levels, totalTarget } from './data/levels';
 import { themeCatalog } from './data/catalog';
-import { fetchVocabulary, getCurrentUser, signIn, signOut, signUp, saveVocabulary, removeVocabulary, searchWikimediaImages } from './services/supabase';
+import { supabase, fetchVocabulary, getCurrentUser, signIn, signOut, signUp, saveVocabulary, removeVocabulary, searchWikimediaImages } from './services/supabase';
 import './styles.css';
 import { Landing, Site, Dictionary, routes, titles } from './Explore';
 import './explore.css';
 
 const STORAGE_KEY = 'katakita-progress-v1';
-const USER_KEY = 'katakita-user-v1';
+const Dashboard = React.lazy(()=>import('./admin/Dashboard'));
 const EMPTY_PROGRESS = { learned: {}, scores: {} };
 let themes = localThemes;
 
@@ -58,20 +58,30 @@ const Icon = ({ name, size = 22 }) => {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
 };
 
-function loadProgress() {
-  try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || { learned: {}, scores: {} }; }
-  catch { return { learned: {}, scores: {} }; }
+function loadProgress(id) {
+  try {
+    const current = localStorage.getItem(STORAGE_KEY + ':' + id);
+    if (current) return JSON.parse(current);
+    const legacy = JSON.parse(localStorage.getItem('katakita-user-v1'));
+    if (legacy?.id === id) return JSON.parse(localStorage.getItem(STORAGE_KEY)) || EMPTY_PROGRESS;
+  } catch { return EMPTY_PROGRESS; }
+  return EMPTY_PROGRESS;
 }
 
 function App() {
   const [contentVersion, setContentVersion] = useState(0);
   const [page, setPage] = useState('landing');
-  const [progress, setProgress] = useState(loadProgress);
+  const [progress, setProgress] = useState(EMPTY_PROGRESS);
   const [guestProgress, setGuestProgress] = useState(EMPTY_PROGRESS);
   const [activeTheme, setActiveTheme] = useState(null);
   const [wordIndex, setWordIndex] = useState(0);
   const [quiz, setQuiz] = useState(null);
-  const [user, setUser] = useState(() => { try { return JSON.parse(localStorage.getItem(USER_KEY)); } catch { return null; } });
+  const [user,setAccount]=useState(null);
+  function setUser(account) {
+    setProgress(account ? loadProgress(account.id) : EMPTY_PROGRESS);
+    setAccount(account);
+  }
+  const [checking,setChecking]=useState(true);
   useEffect(() => {
 
     fetchVocabulary().then(rows => {
@@ -84,7 +94,14 @@ function App() {
     }).catch(error => console.warn('Materi Supabase tidak dapat dimuat; memakai data lokal.', error));
 
   }, []);
-  useEffect(() => { getCurrentUser().then(account => { if (account) setUser(account); }).catch(() => {}); }, []);
+  useEffect(()=>{
+    let alive=true;
+    const listener=supabase?.auth.onAuthStateChange(event=>{
+      if(event==='SIGNED_OUT') setUser(null);
+    });
+    getCurrentUser().then(account=>{if(alive)setUser(account)}).catch(()=>{}).finally(()=>{if(alive)setChecking(false)});
+    return ()=>{alive=false;listener?.data.subscription.unsubscribe()};
+  },[]);
   const [authOpen, setAuthOpen] = useState(false);
   const [finishOpen, setFinishOpen] = useState(false);
   const [practiceTheme, setPracticeTheme] = useState(null);
@@ -119,7 +136,7 @@ function App() {
       const legacy={'/app':'home','/kurikulum':'levels','/latihan':'practice','/profil':'profile',
         '/progres':'progress','/tentang':'about','/belajar-bahasa-inggris':'landing'};
       const target=Object.keys(routes).find(key=>routes[key]===path) || legacy[path] || 'landing';
-      setPage(target==='admin' && user?.access_level!=='admin' ? 'profile' : target==='progress' && !user ? 'profile' : target);
+      setPage(target==='progress' && !user ? 'profile' : target);
     }
     readRoute();
     window.addEventListener('popstate',readRoute);
@@ -140,8 +157,7 @@ function App() {
     document.querySelector('meta[name="description"]').content=descriptions[page] || 'Ruang belajar bahasa Inggris Kilinggo.';
   },[page,activeTheme,selectedLevel]);
 
-  useEffect(() => { if (user) localStorage.setItem(STORAGE_KEY, JSON.stringify(progress)); }, [progress, user]);
-  useEffect(() => user ? localStorage.setItem(USER_KEY, JSON.stringify(user)) : localStorage.removeItem(USER_KEY), [user]);
+  useEffect(() => { if (user) localStorage.setItem(STORAGE_KEY+':'+user.id, JSON.stringify(progress)); }, [progress, user]);
 
   // Guests can see checks and scores during this browser session; only signed-in progress is persisted.
   const effectiveProgress = user ? progress : guestProgress;
@@ -231,6 +247,24 @@ function App() {
   const publicPage=['landing','beginner','catalog','dictionary','exercises','about'].includes(page);
   const stage=import.meta.env.KATAKITA.stage;
   const banner=stage!=='production' && <div role="status" className="stage">{stage==='preview'?'Preview':'Development'} · {import.meta.env.KATAKITA.url?'Supabase Dev':'Data lokal'}</div>;
+  if(page==='admin'){
+    const back=()=>navigate('home');
+    const logout=async()=>{await signOut();setUser(null);back()};
+    if(checking) return <p className="page" role="status">Memeriksa akun…</p>;
+    if(user?.access_level==='admin') return <React.Suspense fallback={<p className="page">Memuat panel…</p>}>
+      <Dashboard user={user} Vocabulary={AdminVocabulary} back={back} logout={logout}/>
+    </React.Suspense>;
+    return <main className="page">{banner}
+      <section className="profile-card">
+        <Brand onHome={back}/>
+        <h1>Dashboard admin</h1>
+        <p>{user?'Akun ini belum memiliki akses admin.':'Masuk dengan akun admin Kilinggo yang sudah terverifikasi.'}</p>
+        <button className="primary" onClick={user?logout:()=>setAuthOpen(true)}>{user?'Keluar':'Masuk sebagai admin'}</button>
+        <button className="text-button" onClick={back}>Ruang belajar</button>
+      </section>
+      {authOpen && <AuthModal onClose={()=>setAuthOpen(false)} onSuccess={account=>{setUser(account);setAuthOpen(false)}}/>}
+    </main>;
+  }
   return <>
     {publicPage ? <Site page={page} go={navigate} brand={<Brand onHome={()=>navigate('landing')}/>}>
       {banner}
@@ -254,7 +288,6 @@ function App() {
       {page === 'practice' && <PracticeHub progress={effectiveProgress} onPractice={openPractice} user={user} onOpenLevel={openLevel} />}
       {page === 'progress' && user && <Progress stats={stats} progress={effectiveProgress} onOpen={openTheme} user={user} />}
       {page === 'profile' && <Profile user={user} onAuth={()=>setAuthOpen(true)} onAdmin={()=>navigate('admin')} onLogout={async()=>{await signOut();setUser(null);navigate('home')}} />}
-      {page === 'admin' && user?.access_level === 'admin' && <AdminVocabulary />}
       {page === 'learn' && activeTheme && <Learn theme={activeTheme} index={wordIndex} progress={effectiveProgress} onBack={() => returnToThemeList(activeTheme)} onSpeak={speak} onSelect={setWordIndex} onNext={() => {
         markLearned(activeTheme, activeTheme.words[wordIndex]);
         if (wordIndex < activeTheme.words.length - 1) setWordIndex(i => i + 1); else setFinishOpen(true);
@@ -339,7 +372,7 @@ function PracticeHub({progress,onPractice,user}) { return <div className="page f
 
 function Progress({stats,progress,onOpen,user}) { return <div className="page fade-in"><Header eyebrow="PERJALANANMU" title={`Progres ${user.name}`} copy="Setiap kata baru adalah satu langkah maju." user={user}/><section className="progress-banner"><div className="ring" style={{'--pct': `${Math.round(stats.learned/stats.total*100)}%`}}><span>{Math.round(stats.learned/stats.total*100)}%</span></div><div><h2>Hebat, teruskan!</h2><p>Kamu sudah mempelajari <b>{stats.learned} dari {stats.total} kata</b>.</p></div></section><div className="progress-list">{themes.map(t=>{const n=progress.learned[t.id]?.length||0;return <button key={t.id} onClick={()=>onOpen(t)}><span className="list-emoji" style={{background:t.color}}>{t.emoji}</span><div><b>{t.title}</b><small>{n}/{t.words.length} kata · Nilai terbaik {progress.scores[t.id]||0}</small><div className="bar dark"><i style={{width:`${n/t.words.length*100}%`,background:t.accent}}/></div></div><Icon name="arrow"/></button>})}</div></div>; }
 
-function Profile({user,onAuth,onLogout,onAdmin}) { return <div className="page fade-in"><Header eyebrow="AKUN SAYA" title={user?'Profil Belajar':'Masuk ke Kilinggo'} copy={user?'Kelola identitas dan perjalanan belajarmu.':'Masuk untuk menyimpan progres dan nilai latihan.'} user={user}/><section className="profile-card"><div className="big-avatar">{user?.name?.[0]?.toUpperCase()||'?'}</div><h2>{user?.name||'Belum masuk'}</h2><p>{user?.email||'Mode pengunjung'}</p><div className="notice"><span>{user?'✅':'☁️'}</span><div><b>{user?'Progres belajar aktif':'Latihan mode pengunjung'}</b><p>{user?'Progres dan nilai latihan kini tersimpan di akunmu.':'Latihan tetap gratis tanpa login. Daftar hanya jika ingin menyimpan progres dan nilai.'}</p></div></div>{user?<>{user.access_level==='admin'&&<button className="primary full" onClick={onAdmin}>Kelola kosakata</button>}<button className="secondary full" onClick={onLogout}>Keluar dari akun</button></>:<button className="primary full" onClick={onAuth}>Masuk atau daftar</button>}</section></div>; }
+function Profile({user,onAuth,onLogout,onAdmin}) { return <div className="page fade-in"><Header eyebrow="AKUN SAYA" title={user?'Profil Belajar':'Masuk ke Kilinggo'} copy={user?'Kelola identitas dan perjalanan belajarmu.':'Masuk untuk menyimpan progres dan nilai latihan.'} user={user}/><section className="profile-card"><div className="big-avatar">{user?.name?.[0]?.toUpperCase()||'?'}</div><h2>{user?.name||'Belum masuk'}</h2><p>{user?.email||'Mode pengunjung'}</p><div className="notice"><span>{user?'✅':'☁️'}</span><div><b>{user?'Progres belajar aktif':'Latihan mode pengunjung'}</b><p>{user?'Progres dan nilai latihan kini tersimpan di akunmu.':'Latihan tetap gratis tanpa login. Daftar hanya jika ingin menyimpan progres dan nilai.'}</p></div></div>{user?<>{user.access_level==='admin'&&<button className="primary full" onClick={onAdmin}>Dashboard admin</button>}<button className="secondary full" onClick={onLogout}>Keluar dari akun</button></>:<button className="primary full" onClick={onAuth}>Masuk atau daftar</button>}</section></div>; }
 
 function SearchableSelect({label,options,value,onChange,placeholder}) {
   const selected=options.find(option=>option.value===value);
@@ -354,11 +387,13 @@ function SweetAlertPanel({alert,onClose}) {
   if(!alert)return null;
   return <div className="sweet-overlay" role="alertdialog" aria-modal="true"><div className="sweet-card"><div className={`sweet-icon ${alert.type}`}>{alert.type==='success'?'✓':'!'}</div><h2>{alert.title}</h2><p>{alert.text}</p><button type="button" className="primary" onClick={onClose}>OK</button></div></div>;
 }
-function AdminVocabulary() {
+function AdminVocabulary({data,saved}) {
+  const levels=data.levels;
+  const themes=normalizeThemes(data.themes.map(theme=>({...theme,vocabulary:data.vocabulary.filter(w=>w.theme_id===theme.id)})));
   const themeLevelId=theme=>theme?.level_id||theme?.level||levels.find(level=>level.themeIds.includes(theme?.id))?.id||'';
   const firstTheme=themes[0];
   const firstLevelId=themeLevelId(firstTheme)||levels[0]?.id||'';
-  const fresh=(activeThemeId=firstTheme?.id||'')=>({id:'',theme_id:activeThemeId,english:'',indonesian:'',definition:'',definition_id:'',example:'',translation:'',breakdown:[],image_url:'',image_provider:'',image_page_url:'',image_author:'',image_license:'',image_alt:'',sort_order:0,published:true});
+  const fresh=(activeThemeId=firstTheme?.id||'')=>({id:'',theme_id:activeThemeId,english:'',indonesian:'',definition:'',definition_id:'',example:'',translation:'',breakdown:[],image_url:'',image_provider:'',image_page_url:'',image_author:'',image_license:'',image_alt:'',sort_order:0,published:false});
   const [levelId,setLevelId]=useState(firstLevelId);
   const themesForLevel=themes.filter(theme=>themeLevelId(theme)===levelId);
   const [themeId,setThemeId]=useState(themesForLevel[0]?.id||firstTheme?.id||'');
@@ -373,8 +408,8 @@ function AdminVocabulary() {
   const selectTheme=option=>{const nextThemeId=option?.value||'';setThemeId(nextThemeId);resetForm(nextThemeId);};
   const edit=word=>{setForm({id:word.id,theme_id:themeId,english:word.en,indonesian:word.idn,definition:word.definition,definition_id:word.definitionId,example:word.example,translation:word.translation,breakdown:word.breakdown,image_url:word.image_url||'',image_provider:word.image_provider||'',image_page_url:word.image_page_url||'',image_author:word.image_author||'',image_license:word.image_license||'',image_alt:word.image_alt||word.en,sort_order:word.sort_order||0,published:word.published!==false});setImageQuery(word.en);setImageResults([]);};
   const change=(key,value)=>setForm(current=>({...current,[key]:value}));
-  const save=async event=>{event.preventDefault();setBusy(true);setMessage('');try{const record={...form,id:form.id.trim()||themeId+'-'+form.english.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/(^-|-$)/g,''),theme_id:themeId};await saveVocabulary(record);resetForm(themeId);setAlert({type:'success',title:'Berhasil disimpan',text:`Kosakata “${record.english}” berhasil disimpan ke Supabase. Form telah dikosongkan.`});}catch(error){const reason=error?.message||'Supabase tidak mengembalikan detail kesalahan.';setMessage('Gagal: '+reason);setAlert({type:'error',title:'Gagal menyimpan',text:reason});}finally{setBusy(false);}};
-  const remove=async word=>{if(!window.confirm('Hapus kosakata “'+word.en+'”?'))return;try{await removeVocabulary(word.id);setMessage('Kosakata dihapus.');}catch(error){const reason=error?.message||'Kosakata gagal dihapus.';setMessage('Gagal: '+reason);setAlert({type:'error',title:'Gagal menghapus',text:reason});}};
+  const save=async event=>{event.preventDefault();setBusy(true);setMessage('');try{const record={...form,id:form.id.trim()||themeId+'-'+form.english.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/(^-|-$)/g,''),theme_id:themeId};await saveVocabulary(record);saved();resetForm(themeId);setAlert({type:'success',title:'Berhasil disimpan',text:`Kosakata “${record.english}” berhasil disimpan ke Supabase. Form telah dikosongkan.`});}catch(error){const reason=error?.message||'Supabase tidak mengembalikan detail kesalahan.';setMessage('Gagal: '+reason);setAlert({type:'error',title:'Gagal menyimpan',text:reason});}finally{setBusy(false);}};
+  const remove=async word=>{if(!window.confirm('Hapus kosakata “'+word.en+'”?'))return;try{await removeVocabulary(word.id);saved();setMessage('Kosakata dihapus.');}catch(error){const reason=error?.message||'Kosakata gagal dihapus.';setMessage('Gagal: '+reason);setAlert({type:'error',title:'Gagal menghapus',text:reason});}};
   const findImages=async()=>{const query=(imageQuery||form.english).trim();if(!query)return setImageError('Isi kosakata atau kata pencarian terlebih dahulu.');setImageBusy(true);setImageError('');try{setImageResults(await searchWikimediaImages(query));}catch(error){setImageError(error.message||'Pencarian gambar gagal.');}finally{setImageBusy(false);}};
   const chooseImage=image=>{setForm(value=>({...value,image_url:image.url,image_provider:'Wikimedia Commons',image_page_url:image.pageUrl,image_author:image.author,image_license:image.license,image_alt:image.alt||value.english}));setMessage('Gambar dipilih. Klik Simpan ke Supabase untuk menyimpannya.');};
   const breakdownText=form.breakdown.map(pair=>pair.join(' = ')).join('\n');

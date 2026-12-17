@@ -5,7 +5,7 @@ export const supabase = url && key ? createClient(url, key) : null;
 
 export async function fetchVocabulary() {
   if (!supabase) return null;
-  const { data, error } = await supabase.from('themes').select('*, vocabulary(*)').eq('published', true).order('sort_order').order('sort_order', { referencedTable: 'vocabulary' });
+  const { data, error } = await supabase.from('themes').select('*, vocabulary(*)').eq('published', true).eq('vocabulary.published',true).order('sort_order').order('sort_order', { referencedTable: 'vocabulary' });
   if (error) throw error;
   return data;
 }
@@ -15,22 +15,17 @@ export async function getCurrentUser() {
   if (!supabase) return null;
   const { data, error } = await supabase.auth.getUser();
   if (error || !data?.user) return null;
-  const user = data.user;
-  return {
-    id: user.id,
-    email: user.email,
-    name: user.user_metadata?.name || user.email?.split('@')[0] || 'Teman',
-    access_level: user.user_metadata?.access_level || 'free',
-  };
+  return accountFromUser(data.user);
 }
 
-
-const accountFromUser = user => ({
-  id: user.id,
-  email: user.email,
-  name: user.user_metadata?.name || user.email?.split('@')[0] || 'Teman',
-  access_level: user.user_metadata?.access_level || 'free',
-});
+async function accountFromUser(user) {
+  const {data:profile} = await supabase.from('profiles').select('access_level').eq('id',user.id).maybeSingle();
+  return {
+    id:user.id, email:user.email,
+    name:typeof user.user_metadata?.name==='string' && user.user_metadata.name || user.email?.split('@')[0] || 'Teman',
+    access_level:profile?.access_level || 'free'
+  };
+}
 
 export async function signIn(email, password) {
   if (!supabase) throw new Error('Supabase belum dikonfigurasi.');
