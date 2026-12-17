@@ -235,7 +235,7 @@ function App() {
 
 function Brand({ onHome }) {
   return <button className="brand brand-button" onClick={onHome} aria-label="Beranda Kilinggo">
-    <img src="/kilinggo.webp" width="52" height="52" alt="" />
+    <img src="/kiki-face.webp" width="48" height="48" alt="" />
     <strong>Kilinggo</strong>
   </button>;
 }

@@ -63,9 +63,9 @@
 }
 
 /* Kilinggo */
-.brand-button {gap:5px;color:#006b68;margin:0 0 38px}
+.brand-button {gap:9px;color:#006b68;margin:0 0 38px}
 .brand-button strong {font:1000 31px/1 Nunito,sans-serif;letter-spacing:-1.4px}
-.brand-button img {transform:translateY(-4px)}
+.brand-button img {flex:none}
 .mobile-brand {display:none}
 .about-logo {display:block;margin-bottom:16px}
 .kiki-hero {align-items:center;justify-content:space-between;background:linear-gradient(115deg,#005856,#007b75);box-shadow:0 12px 34px #006b681f;margin-bottom:22px;padding:30px clamp(24px,4vw,56px)}
